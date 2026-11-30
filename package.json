@@ -1,0 +1,35 @@
+{
+  "name": "diskapi-kampus-harita",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Ankara Üniversitesi Ziraat Fakültesi Dışkapı Kampüsü 3 boyutlu interaktif harita ve fotoğraf paylaşım platformu.",
+  "scripts": {
+    "dev": "tsx watch server.ts",
+    "build": "vite build",
+    "start": "NODE_ENV=production tsx server.ts",
+    "lint": "tsc --noEmit"
+  },
+  "dependencies": {
+    "busboy": "1.6.0",
+    "express": "5.3.0",
+    "lucide-react": "1.84.0",
+    "maplibre-gl": "6.20.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "sharp": "0.35.6"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "4.3.5",
+    "@types/busboy": "1.5.5",
+    "@types/express": "5.0.6",
+    "@types/node": "22.15.3",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.0",
+    "tailwindcss": "4.3.5",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3",
+    "vite": "8.4.0"
+  }
+}

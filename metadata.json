@@ -1,0 +1,7 @@
+{
+  "name": "Dışkapı Kampüs Haritası",
+  "description": "Ankara Üniversitesi Ziraat Fakültesi Dışkapı Kampüsü için 3 boyutlu interaktif kampüs haritası, bina rehberi ve topluluk fotoğraf galerisi.",
+  "requestFramePermissions": [
+    "geolocation"
+  ]
+}

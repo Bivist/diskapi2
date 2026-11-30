@@ -1,0 +1,21 @@
+# Bağımlılıklar ve derleme çıktıları
+node_modules/
+dist/
+.vite/
+
+# Ortam değişkenleri ve gizli anahtarlar (ASLA commit etmeyin)
+.env
+.env.local
+.env.*.local
+.dev.vars
+
+# Yerel önizleme yüklemeleri ve veri deposu
+data/
+uploads/
+
+# Cloudflare Wrangler
+.wrangler/
+
+# İşletim sistemi dosyaları
+.DS_Store
+Thumbs.db

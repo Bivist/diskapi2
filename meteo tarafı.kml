@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2" xmlns:gx="http://www.google.com/kml/ext/2.2" xmlns:kml="http://www.opengis.net/kml/2.2" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:ex="http://earth.google.com/kml/ext">
+<Document id="document">
+	<ex:extension>base64;CooBCoEBCn8KAggBEnkKdwokCiAKAwjQDxoHCNLtZRD_ASEAAAAAAADwPykAAAAAAAAAABgAEg8KCAitgO8HEP8BEKAfGAAaGgoHCP___wcQQBIICK2A7wcQ_wEYoB8gACgAIgkIARIFCP___wcqFwgBEggI____BxD_ARkAAAAAAADwPyAAEgQIARAA</ex:extension>
+	<name>Adsız KML dosyası</name>
+	<gx:CascadingStyle kml:id="__managed_style_08E3CB894843631C07FB_highlight">
+		<ex:extension>base64;EgIYAQ</ex:extension>
+		<Style>
+			<IconStyle>
+				<scale>1.2</scale>
+				<Icon>
+					<href>https://earth.google.com/earth/document/icon?color=1976d2&amp;id=2000&amp;scale=4</href>
+				</Icon>
+				<hotSpot x="64" y="128" xunits="pixels" yunits="insetPixels"/>
+			</IconStyle>
+			<LabelStyle>
+			</LabelStyle>
+			<LineStyle>
+				<color>ff2dc0fb</color>
+				<width>4.44444</width>
+			</LineStyle>
+			<PolyStyle>
+				<color>40ffffff</color>
+			</PolyStyle>
+			<BalloonStyle>
+				<displayMode>hide</displayMode>
+			</BalloonStyle>
+		</Style>
+	</gx:CascadingStyle>
+	<gx:CascadingStyle kml:id="__managed_style_08E3CB894843631C07FB_normal">
+		<ex:extension>base64;EgIYAQ</ex:extension>
+		<Style>
+			<IconStyle>
+				<Icon>
+					<href>https://earth.google.com/earth/document/icon?color=1976d2&amp;id=2000&amp;scale=4</href>
+				</Icon>
+				<hotSpot x="64" y="128" xunits="pixels" yunits="insetPixels"/>
+			</IconStyle>
+			<LabelStyle>
+			</LabelStyle>
+			<LineStyle>
+				<color>ff2dc0fb</color>
+				<width>2.96296</width>
+			</LineStyle>
+			<PolyStyle>
+				<color>40ffffff</color>
+			</PolyStyle>
+			<BalloonStyle>
+				<displayMode>hide</displayMode>
+			</BalloonStyle>
+		</Style>
+	</gx:CascadingStyle>
+	<StyleMap id="__managed_style_08E3CB894843631C07FB">
+		<Pair>
+			<key>normal</key>
+			<styleUrl>#__managed_style_08E3CB894843631C07FB_normal</styleUrl>
+		</Pair>
+		<Pair>
+			<key>highlight</key>
+			<styleUrl>#__managed_style_08E3CB894843631C07FB_highlight</styleUrl>
+		</Pair>
+	</StyleMap>
+	<Placemark id="0571803AC743631C07B8">
+		<name>dışkapı-meteo tarafı</name>
+		<LookAt>
+			<longitude>32.867351247193</longitude>
+			<latitude>39.96264338301992</latitude>
+			<altitude>858.6142072321708</altitude>
+			<heading>21.24376000873576</heading>
+			<tilt>8.764240753636635</tilt>
+			<gx:fovy>35</gx:fovy>
+			<range>2168.843489248829</range>
+			<altitudeMode>absolute</altitudeMode>
+		</LookAt>
+		<styleUrl>#__managed_style_08E3CB894843631C07FB</styleUrl>
+		<Polygon>
+			<outerBoundaryIs>
+				<LinearRing>
+					<coordinates>
+						32.86732833839652,39.96478678878996,0 32.86691995292726,39.9647803288733,0 32.8670623126162,39.96394824994038,0 32.86635061499067,39.96383356333156,0 32.86627374725333,39.96405405646658,0 32.86587068920988,39.96397582944994,0 32.86538927265685,39.96567589469775,0 32.86522563103789,39.96566591991395,0 32.86467017711573,39.96532176861221,0 32.86432576835936,39.96512618144475,0 32.86352318754849,39.96494288226143,0 32.86313230777046,39.9647117314674,0 32.86292521039957,39.96416383925293,0 32.86257483416161,39.96338497386301,0 32.86209140674028,39.96224027976255,0 32.86188045561481,39.96167613595551,0 32.86159800412261,39.9606960179923,0 32.86143608585302,39.9599673737784,0 32.8615609309224,39.95972359067057,0 32.86229868849544,39.95949147996778,0 32.86297344806789,39.95950612512033,0 32.86442492486559,39.95948453665758,0 32.86502083398376,39.9594555179652,0 32.8654772851451,39.95956762884313,0 32.86612640672215,39.96025343008127,0 32.86682153001098,39.96098843763902,0 32.86690664497506,39.96106305583957,0 32.86869162257763,39.96268540896547,0 32.86802043212351,39.96319379717751,0 32.86932454343969,39.9649003599289,0 32.86930491527181,39.96497499907809,0 32.86774346655076,39.96548032493963,0 32.86732833839652,39.96478678878996,0 
+					</coordinates>
+				</LinearRing>
+			</outerBoundaryIs>
+		</Polygon>
+	</Placemark>
+	<Folder id="0C6C0F189B43631E1623">
+		<name>dıştarf</name>
+		<open>1</open>
+		<styleUrl>#__managed_style_08E3CB894843631C07FB</styleUrl>
+	</Folder>
+</Document>
+</kml>

@@ -1,0 +1,9 @@
+name = "diskapi-kampus-harita"
+compatibility_date = "2026-11-01"
+pages_build_output_dir = "dist"
+
+# Ortam değişkenleri (Gizli değerleri Cloudflare Dashboard -> Settings -> Environment Variables
+# üzerinden Secret olarak tanımlayın; buraya asla gizli anahtar yazmayın!)
+[vars]
+SUPABASE_STORAGE_BUCKET = "campus-photos"
+REQUIRE_TURNSTILE = "true"
