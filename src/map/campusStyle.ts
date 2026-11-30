@@ -1,13 +1,19 @@
-import type { StyleSpecification } from 'maplibre-gl';
-import { campusBoundaryGeoJSON } from './campusData';
+import type { GeoJSONSourceSpecification, StyleSpecification } from 'maplibre-gl';
+import {
+  campusMaskGeoJSON,
+  campusSinirGeoJSON,
+  campusZoneLabelsGeoJSON,
+} from './campusData';
 
 export type TileProvider = 'maptiler' | 'openfreemap';
 
 /**
  * MapLibre stil doğrulayıcısı ile uyumlu stil üretici.
- * Görsel kimlik: yeşil zemin üstünde krem 3B binalar, lacivert etiketler, sarı kampüs vurgusu.
- * MapTiler anahtarı varsa birincil kaynak olarak MapTiler; yoksa veya hata olursa
- * anahtar gerektirmeyen OpenFreeMap OpenMapTiles vektör karoları kullanılır.
+ * Görsel kimlik:
+ * - Yeşil kampüs zemini (#bdd8a7 / #d7e6c9)
+ * - Krem 3B binalar (#efe7d6 / #faf4e6)
+ * - 4 yerleşke bölgesinin dışını kapatan #0E2148 çok-delikli lacivert maske (`maske`)
+ * - 4 bölgeyi çevreleyen #ffcf5c sarı sınır çizgisi (`sinir`)
  */
 export function buildCampusMapStyle(
   provider: TileProvider,
@@ -31,7 +37,7 @@ export function buildCampusMapStyle(
     ? `https://api.maptiler.com/fonts/{fontstack}/{range}.pbf?key=${encodeURIComponent(mapTilerKey!.trim())}`
     : 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';
 
-  const textFont = useMapTiler ? ['Noto Sans Regular'] : ['Noto Sans Regular'];
+  const textFont = ['Noto Sans Regular'];
 
   return {
     version: 8,
@@ -39,9 +45,17 @@ export function buildCampusMapStyle(
     glyphs: glyphsUrl,
     sources: {
       basemap: vectorSource,
-      'campus-boundary': {
+      maske: {
         type: 'geojson',
-        data: campusBoundaryGeoJSON(),
+        data: campusMaskGeoJSON() as unknown as GeoJSONSourceSpecification['data'],
+      },
+      sinir: {
+        type: 'geojson',
+        data: campusSinirGeoJSON() as unknown as GeoJSONSourceSpecification['data'],
+      },
+      'zone-labels': {
+        type: 'geojson',
+        data: campusZoneLabelsGeoJSON() as unknown as GeoJSONSourceSpecification['data'],
       },
     },
     layers: [
@@ -57,7 +71,11 @@ export function buildCampusMapStyle(
         type: 'fill',
         source: 'basemap',
         'source-layer': 'landuse',
-        filter: ['in', ['get', 'class'], ['literal', ['park', 'grass', 'cemetery', 'recreation_ground', 'wood']]],
+        filter: [
+          'in',
+          ['get', 'class'],
+          ['literal', ['park', 'grass', 'cemetery', 'recreation_ground', 'wood']],
+        ],
         paint: {
           'fill-color': '#c7ddb5',
           'fill-opacity': 0.85,
@@ -86,10 +104,10 @@ export function buildCampusMapStyle(
       {
         id: 'campus-ground-fill',
         type: 'fill',
-        source: 'campus-boundary',
+        source: 'sinir',
         paint: {
           'fill-color': '#bdd8a7',
-          'fill-opacity': 0.65,
+          'fill-opacity': 0.6,
         },
       },
       {
@@ -97,7 +115,11 @@ export function buildCampusMapStyle(
         type: 'line',
         source: 'basemap',
         'source-layer': 'transportation',
-        filter: ['in', ['get', 'class'], ['literal', ['minor', 'service', 'path', 'track', 'pedestrian']]],
+        filter: [
+          'in',
+          ['get', 'class'],
+          ['literal', ['minor', 'service', 'path', 'track', 'pedestrian']],
+        ],
         layout: {
           'line-cap': 'round',
           'line-join': 'round',
@@ -105,21 +127,6 @@ export function buildCampusMapStyle(
         paint: {
           'line-color': '#eef2e6',
           'line-width': ['interpolate', ['linear'], ['zoom'], 13, 1.2, 16, 4, 18, 8],
-        },
-      },
-      {
-        id: 'roads-major',
-        type: 'line',
-        source: 'basemap',
-        'source-layer': 'transportation',
-        filter: ['in', ['get', 'class'], ['literal', ['primary', 'secondary', 'tertiary', 'trunk', 'motorway']]],
-        layout: {
-          'line-cap': 'round',
-          'line-join': 'round',
-        },
-        paint: {
-          'line-color': '#ffffff',
-          'line-width': ['interpolate', ['linear'], ['zoom'], 12, 2, 16, 7, 18, 13],
         },
       },
       {
@@ -135,18 +142,22 @@ export function buildCampusMapStyle(
         },
       },
       {
-        id: 'campus-boundary-line',
+        id: 'roads-major',
         type: 'line',
-        source: 'campus-boundary',
+        source: 'basemap',
+        'source-layer': 'transportation',
+        filter: [
+          'in',
+          ['get', 'class'],
+          ['literal', ['primary', 'secondary', 'tertiary', 'trunk', 'motorway']],
+        ],
         layout: {
           'line-cap': 'round',
           'line-join': 'round',
         },
         paint: {
-          'line-color': '#0c1e3a',
-          'line-width': 3,
-          'line-dasharray': [2, 1.5],
-          'line-opacity': 0.85,
+          'line-color': '#ffffff',
+          'line-width': ['interpolate', ['linear'], ['zoom'], 12, 2, 16, 7, 18, 13],
         },
       },
       {
@@ -159,7 +170,7 @@ export function buildCampusMapStyle(
           'fill-extrusion-color': '#efe7d6',
           'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 10],
           'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
-          'fill-extrusion-opacity': 0.78,
+          'fill-extrusion-opacity': 0.88,
         },
       },
       {
@@ -178,6 +189,49 @@ export function buildCampusMapStyle(
           'text-color': '#132a4f',
           'text-halo-color': '#faf6ec',
           'text-halo-width': 1.5,
+        },
+      },
+      // Kampüs dışını kapatan #0E2148 çok-delikli lacivert maske
+      {
+        id: 'maske-layer',
+        type: 'fill',
+        source: 'maske',
+        paint: {
+          'fill-color': '#0E2148',
+          'fill-opacity': 0.92,
+        },
+      },
+      // 4 yerleşke bölgesinin sarı (#ffcf5c) dış sınır çizgisi
+      {
+        id: 'sinir-line',
+        type: 'line',
+        source: 'sinir',
+        layout: {
+          'line-cap': 'round',
+          'line-join': 'round',
+        },
+        paint: {
+          'line-color': '#ffcf5c',
+          'line-width': 3,
+          'line-opacity': 0.95,
+        },
+      },
+      // Yerleşke bölge isim etiketleri
+      {
+        id: 'zone-labels-layer',
+        type: 'symbol',
+        source: 'zone-labels',
+        maxzoom: 16.5,
+        layout: {
+          'text-field': ['get', 'name'],
+          'text-font': textFont,
+          'text-size': 13,
+          'text-allow-overlap': true,
+        },
+        paint: {
+          'text-color': '#0E2148',
+          'text-halo-color': '#ffcf5c',
+          'text-halo-width': 2,
         },
       },
     ],

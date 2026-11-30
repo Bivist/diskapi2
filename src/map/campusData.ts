@@ -21,57 +21,154 @@ export interface BuildingsDataset {
   binalar: CampusBuilding[];
 }
 
+export interface CampusZone {
+  id: string;
+  name: string;
+  shortName: string;
+  coordinates: LngLat[];
+}
+
 /**
- * meteo tarafı.kml dosyasından aktarılan Ankara Üniversitesi
- * Ziraat Fakültesi Dışkapı Kampüsü dış sınır koordinatları.
+ * 4 yerleşke bölgesi [boylam, enlem] koordinatları.
+ * Not: "vet" bölgesinin son koordinat çifti mesajda kesildiği için ([32.864975, 39.)
+ * poligonun düzgün kapanması adına [32.864975, 39.959050] ile kapatılmıştır.
  */
-export const CAMPUS: LngLat[] = [
-  [32.86732833839652, 39.96478678878996],
-  [32.86691995292726, 39.9647803288733],
-  [32.8670623126162, 39.96394824994038],
-  [32.86635061499067, 39.96383356333156],
-  [32.86627374725333, 39.96405405646658],
-  [32.86587068920988, 39.96397582944994],
-  [32.86538927265685, 39.96567589469775],
-  [32.86522563103789, 39.96566591991395],
-  [32.86467017711573, 39.96532176861221],
-  [32.86432576835936, 39.96512618144475],
-  [32.86352318754849, 39.96494288226143],
-  [32.86313230777046, 39.9647117314674],
-  [32.86292521039957, 39.96416383925293],
-  [32.86257483416161, 39.96338497386301],
-  [32.86209140674028, 39.96224027976255],
-  [32.86188045561481, 39.96167613595551],
-  [32.86159800412261, 39.9606960179923],
-  [32.86143608585302, 39.9599673737784],
-  [32.8615609309224, 39.95972359067057],
-  [32.86229868849544, 39.95949147996778],
-  [32.86297344806789, 39.95950612512033],
-  [32.86442492486559, 39.95948453665758],
-  [32.86502083398376, 39.9594555179652],
-  [32.8654772851451, 39.95956762884313],
-  [32.86612640672215, 39.96025343008127],
-  [32.86682153001098, 39.96098843763902],
-  [32.86690664497506, 39.96106305583957],
-  [32.86869162257763, 39.96268540896547],
-  [32.86802043212351, 39.96319379717751],
-  [32.86932454343969, 39.9649003599289],
-  [32.86930491527181, 39.96497499907809],
-  [32.86774346655076, 39.96548032493963],
-  [32.86732833839652, 39.96478678878996],
+export const CAMPUS_ZONES: CampusZone[] = [
+  {
+    id: 'diskapi-meteo',
+    name: 'Dışkapı / Meteo Tarafı',
+    shortName: 'Dışkapı / Meteo',
+    coordinates: [
+      [32.867328, 39.964787], [32.866920, 39.964780], [32.867062, 39.963948],
+      [32.866351, 39.963834], [32.866274, 39.964054], [32.865871, 39.963976],
+      [32.865389, 39.965676], [32.865226, 39.965666], [32.864670, 39.965322],
+      [32.864326, 39.965126], [32.863523, 39.964943], [32.863132, 39.964712],
+      [32.862925, 39.964164], [32.862575, 39.963385], [32.862091, 39.962240],
+      [32.861880, 39.961676], [32.861598, 39.960696], [32.861436, 39.959967],
+      [32.861561, 39.959724], [32.862299, 39.959491], [32.862973, 39.959506],
+      [32.864425, 39.959485], [32.865021, 39.959456], [32.865477, 39.959568],
+      [32.866126, 39.960253], [32.866822, 39.960988], [32.866907, 39.961063],
+      [32.868692, 39.962685], [32.868020, 39.963194], [32.869325, 39.964900],
+      [32.869305, 39.964975], [32.867743, 39.965480],
+    ],
+  },
+  {
+    id: 'tys',
+    name: 'TYS Tarafı',
+    shortName: 'TYS Tarafı',
+    coordinates: [
+      [32.862185, 39.963395], [32.862391, 39.963923], [32.862538, 39.964358],
+      [32.862635, 39.964675], [32.862612, 39.964964], [32.862171, 39.965342],
+      [32.861304, 39.965750], [32.860339, 39.966049], [32.859660, 39.966121],
+      [32.859074, 39.966087], [32.858641, 39.966008], [32.858463, 39.965792],
+      [32.858393, 39.965569], [32.858456, 39.965352], [32.858675, 39.964903],
+      [32.859015, 39.964073], [32.859167, 39.963195], [32.859085, 39.962177],
+      [32.858965, 39.961887], [32.859072, 39.961830], [32.859295, 39.961705],
+      [32.859461, 39.961548], [32.859751, 39.961249], [32.860140, 39.960884],
+      [32.860601, 39.960478], [32.860925, 39.960536], [32.861063, 39.960771],
+      [32.861403, 39.961415], [32.861666, 39.961999], [32.861948, 39.962776],
+    ],
+  },
+  {
+    id: 'gsf',
+    name: 'GSF',
+    shortName: 'GSF',
+    coordinates: [
+      [32.858718, 39.961240], [32.858537, 39.960973], [32.858467, 39.960679],
+      [32.858552, 39.960524], [32.859153, 39.960110], [32.859761, 39.959771],
+      [32.860128, 39.959974], [32.860640, 39.960208], [32.860404, 39.960384],
+      [32.859545, 39.961307], [32.859322, 39.961536], [32.859133, 39.961657],
+      [32.858959, 39.961668],
+    ],
+  },
+  {
+    id: 'vet',
+    name: 'Veteriner Tarafı',
+    shortName: 'Veteriner Tarafı',
+    coordinates: [
+      [32.863885, 39.959517], [32.863871, 39.959466], [32.863659, 39.959144],
+      [32.863252, 39.959157], [32.862686, 39.959098], [32.862291, 39.959069],
+      [32.862079, 39.958944], [32.861905, 39.958623], [32.861679, 39.958350],
+      [32.861292, 39.958246], [32.860971, 39.958096], [32.860851, 39.957734],
+      [32.860588, 39.957097], [32.860130, 39.956400], [32.859755, 39.955950],
+      [32.859240, 39.955526], [32.859133, 39.955412], [32.859164, 39.955336],
+      [32.859979, 39.954853], [32.860445, 39.954544], [32.860754, 39.954822],
+      [32.861716, 39.955727], [32.862938, 39.956844], [32.863199, 39.957088],
+      [32.863458, 39.957299], [32.863762, 39.957645], [32.864530, 39.958539],
+      [32.864975, 39.959050],
+    ],
+  },
+];
+
+function closeRing(coords: LngLat[]): LngLat[] {
+  if (coords.length === 0) return coords;
+  const first = coords[0];
+  const last = coords[coords.length - 1];
+  if (first[0] === last[0] && first[1] === last[1]) return [...coords];
+  return [...coords, first];
+}
+
+function signedArea(ring: LngLat[]): number {
+  let area = 0;
+  for (let i = 0; i < ring.length - 1; i++) {
+    area += ring[i][0] * ring[i + 1][1] - ring[i + 1][0] * ring[i][1];
+  }
+  return area / 2;
+}
+
+/**
+ * RFC 7946 GeoJSON sarım yönü düzenleyici:
+ * Dış halka saat yönünün tersine (CCW, pozitif alan),
+ * iç delikler (holes) saat yönünde (CW, negatif alan) olmalıdır.
+ */
+function ensureWinding(coords: LngLat[], clockwise: boolean): LngLat[] {
+  const closed = closeRing(coords);
+  const area = signedArea(closed);
+  const isClockwise = area < 0;
+  return isClockwise === clockwise ? closed : [...closed].reverse();
+}
+
+export function computeRingBounds(rings: LngLat[][]): [LngLat, LngLat] {
+  let minLng = Infinity;
+  let minLat = Infinity;
+  let maxLng = -Infinity;
+  let maxLat = -Infinity;
+
+  for (const ring of rings) {
+    for (const [lng, lat] of ring) {
+      if (lng < minLng) minLng = lng;
+      if (lat < minLat) minLat = lat;
+      if (lng > maxLng) maxLng = lng;
+      if (lat > maxLat) maxLat = lat;
+    }
+  }
+  return [
+    [minLng, minLat],
+    [maxLng, maxLat],
+  ];
+}
+
+export const CAMPUS_BOUNDS: [LngLat, LngLat] = computeRingBounds(
+  CAMPUS_ZONES.map((z) => z.coordinates)
+);
+
+const PAN_PAD_LNG = 0.012;
+const PAN_PAD_LAT = 0.009;
+
+export const MAX_PAN_BOUNDS: [LngLat, LngLat] = [
+  [CAMPUS_BOUNDS[0][0] - PAN_PAD_LNG, CAMPUS_BOUNDS[0][1] - PAN_PAD_LAT],
+  [CAMPUS_BOUNDS[1][0] + PAN_PAD_LNG, CAMPUS_BOUNDS[1][1] + PAN_PAD_LAT],
 ];
 
 export const CAMPUS_LOOK_AT = {
-  center: [32.8651, 39.9623] as LngLat,
-  zoom: 16.2,
-  pitch: 52,
-  bearing: 21.24,
+  center: [
+    (CAMPUS_BOUNDS[0][0] + CAMPUS_BOUNDS[1][0]) / 2,
+    (CAMPUS_BOUNDS[0][1] + CAMPUS_BOUNDS[1][1]) / 2,
+  ] as LngLat,
+  zoom: 15.2,
+  pitch: 46,
+  bearing: 16,
 };
-
-export const CAMPUS_MAX_BOUNDS: [LngLat, LngLat] = [
-  [32.848, 39.948],
-  [32.882, 39.976],
-];
 
 export interface PolygonFeature {
   type: 'Feature';
@@ -88,20 +185,115 @@ export interface PolygonFeatureCollection {
   features: PolygonFeature[];
 }
 
-export function campusBoundaryGeoJSON(): PolygonFeatureCollection {
+export interface MultiPolygonFeatureCollection {
+  type: 'FeatureCollection';
+  features: Array<{
+    type: 'Feature';
+    properties: Record<string, string>;
+    geometry: {
+      type: 'MultiPolygon';
+      coordinates: LngLat[][][];
+    };
+  }>;
+}
+
+export interface PointFeatureCollection {
+  type: 'FeatureCollection';
+  features: Array<{
+    type: 'Feature';
+    properties: { id: string; name: string };
+    geometry: {
+      type: 'Point';
+      coordinates: LngLat;
+    };
+  }>;
+}
+
+/**
+ * Tüm 4 yerleşke bölgesini tek bir çok-delikli (Multi-hole) Polygon olarak maskeler.
+ * Dışarıda kalan tüm alanlar #0E2148 lacivert maske ile kapatılır.
+ */
+export function campusMaskGeoJSON(): PolygonFeatureCollection {
+  const outerWorldRing = ensureWinding(
+    [
+      [31.5, 38.5],
+      [34.2, 38.5],
+      [34.2, 41.2],
+      [31.5, 41.2],
+    ],
+    false
+  );
+
+  const holeRings = CAMPUS_ZONES.map((zone) => ensureWinding(zone.coordinates, true));
+
   return {
     type: 'FeatureCollection',
     features: [
       {
         type: 'Feature',
-        properties: { name: 'dışkapı-meteo tarafı' },
+        properties: { name: 'kampus-disi-maske' },
         geometry: {
           type: 'Polygon',
-          coordinates: [CAMPUS],
+          coordinates: [outerWorldRing, ...holeRings],
         },
       },
     ],
   };
+}
+
+/**
+ * 4 yerleşke bölgesinin sınırlarını sarı (#ffcf5c) çizgi ve yeşil zemin dolgusu için
+ * MultiPolygon GeoJSON formatında döndürür.
+ */
+export function campusSinirGeoJSON(): MultiPolygonFeatureCollection {
+  return {
+    type: 'FeatureCollection',
+    features: [
+      {
+        type: 'Feature',
+        properties: { name: 'kampus-sinirlari' },
+        geometry: {
+          type: 'MultiPolygon',
+          coordinates: CAMPUS_ZONES.map((zone) => [ensureWinding(zone.coordinates, false)]),
+        },
+      },
+    ],
+  };
+}
+
+/**
+ * 4 yerleşke bölgesinin merkez etiket noktaları.
+ */
+export function campusZoneLabelsGeoJSON(): PointFeatureCollection {
+  return {
+    type: 'FeatureCollection',
+    features: CAMPUS_ZONES.map((zone) => {
+      let sumLng = 0;
+      let sumLat = 0;
+      for (const [lng, lat] of zone.coordinates) {
+        sumLng += lng;
+        sumLat += lat;
+      }
+      const len = zone.coordinates.length || 1;
+      return {
+        type: 'Feature',
+        properties: {
+          id: zone.id,
+          name: zone.name,
+        },
+        geometry: {
+          type: 'Point',
+          coordinates: [sumLng / len, sumLat / len],
+        },
+      };
+    }),
+  };
+}
+
+export function getZoneBounds(zoneId: string): [LngLat, LngLat] | null {
+  const zone = CAMPUS_ZONES.find((z) => z.id === zoneId);
+  if (!zone) return null;
+  return computeRingBounds([zone.coordinates]);
 }
 
 export function campusBuildingsGeoJSON(

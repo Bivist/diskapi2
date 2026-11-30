@@ -1,6 +1,17 @@
-import { ArrowUpDown, LocateFixed, Navigation, RotateCcw, Footprints } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import {
+  ArrowUpDown,
+  LocateFixed,
+  Navigation,
+  RotateCcw,
+  Footprints,
+  Share2,
+  Check,
+  Copy,
+} from 'lucide-react';
 import type { CampusBuilding } from '../map/campusData';
 import type { LngLat, RouteResult } from '../routing/dijkstra';
+import { copyTextToClipboard } from '../utils/routeShare';
 
 export const GPS_ORIGIN_ID = '__gps__';
 
@@ -17,6 +28,7 @@ interface RoutePlannerPanelProps {
   gpsError: string | null;
   gpsCoord: LngLat | null;
   activeRoute: RouteResult | null;
+  shareUrl: string | null;
   onMobileCollapse?: () => void;
 }
 
@@ -33,10 +45,26 @@ export function RoutePlannerPanel({
   gpsError,
   gpsCoord,
   activeRoute,
+  shareUrl,
   onMobileCollapse,
 }: RoutePlannerPanelProps) {
   const fromBuilding = buildings.find((b) => b.id === fromId);
   const toBuilding = buildings.find((b) => b.id === toId);
+
+  const [shareOpen, setShareOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    setShareOpen(false);
+    setCopied(false);
+  }, [shareUrl]);
+
+  const handleShareClick = async () => {
+    if (!shareUrl) return;
+    setShareOpen(true);
+    const ok = await copyTextToClipboard(shareUrl);
+    setCopied(ok);
+  };
 
   const sameSelection = Boolean(fromId && toId && fromId === toId && fromId !== GPS_ORIGIN_ID);
   const farFromCampus =
@@ -178,21 +206,80 @@ export function RoutePlannerPanel({
               <button
                 type="button"
                 onClick={onMobileCollapse}
-                className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#f5c518] px-3 py-2 text-xs font-bold text-[#0c1e3a] hover:bg-[#e0af08]"
+                className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#f5c518] px-3 py-2 text-xs font-bold text-[#0c1e3a] hover:bg-[#e0af08]"
               >
-                <Navigation className="h-3.5 w-3.5" aria-hidden="true" />
+                <Navigation className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>Haritada Gör</span>
+              </button>
+            )}
+            {shareUrl && (
+              <button
+                type="button"
+                onClick={handleShareClick}
+                className={`flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors ${
+                  copied
+                    ? 'border-emerald-400/50 bg-emerald-950/60 text-emerald-200'
+                    : 'border-[#f5c518]/45 bg-[#132a4f] text-[#faf6ec] hover:bg-[#1d3c6e]'
+                }`}
+              >
+                {copied ? (
+                  <Check className="h-3.5 w-3.5 shrink-0 text-emerald-300" aria-hidden="true" />
+                ) : (
+                  <Share2 className="h-3.5 w-3.5 shrink-0 text-[#f5c518]" aria-hidden="true" />
+                )}
+                <span>{copied ? 'Bağlantı Kopyalandı' : 'Rotayı Paylaş'}</span>
               </button>
             )}
             <button
               type="button"
               onClick={onClearRoute}
-              className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-white/15 px-3.5 py-2 text-xs font-medium text-slate-200 hover:bg-[#132a4f]"
+              className="flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-white/15 px-3.5 py-2 text-xs font-medium text-slate-200 hover:bg-[#132a4f]"
             >
-              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>Temizle</span>
             </button>
           </div>
+
+          {shareOpen && shareUrl && (
+            <div
+              role="status"
+              className="space-y-2 border-t border-white/10 pt-3 text-xs text-slate-200"
+            >
+              <p className="font-medium text-[#f5c518]">
+                {copied
+                  ? 'Paylaşılabilir rota bağlantısı panoya kopyalandı:'
+                  : 'Rota bağlantısını aşağıdan kopyalayabilirsiniz:'}
+              </p>
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="text"
+                  readOnly
+                  value={shareUrl}
+                  aria-label="Paylaşılabilir rota bağlantısı"
+                  onFocus={(e) => e.currentTarget.select()}
+                  onClick={(e) => e.currentTarget.select()}
+                  className="min-h-[40px] min-w-0 flex-1 rounded-lg border border-white/15 bg-[#0c1e3a] px-2.5 text-xs text-slate-100 focus:border-[#f5c518] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={handleShareClick}
+                  aria-label="Rota bağlantısını tekrar kopyala"
+                  className="flex min-h-[40px] min-w-[40px] shrink-0 items-center justify-center rounded-lg border border-white/15 bg-[#132a4f] text-[#f5c518] hover:bg-[#1d3c6e]"
+                >
+                  {copied ? (
+                    <Check className="h-4 w-4 text-emerald-300" aria-hidden="true" />
+                  ) : (
+                    <Copy className="h-4 w-4" aria-hidden="true" />
+                  )}
+                </button>
+              </div>
+              {fromId === GPS_ORIGIN_ID && (
+                <p className="text-[11px] leading-relaxed text-slate-300">
+                  Gizlilik nedeniyle GPS konumunuz paylaşılmaz; bağlantıda yalnızca varış binası yer alır.
+                </p>
+              )}
+            </div>
+          )}
         </div>
       )}
 

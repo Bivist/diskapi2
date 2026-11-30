@@ -13,11 +13,14 @@ import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 
 setWorkerUrl(maplibreWorkerUrl);
 
-import { Compass, Layers, AlertTriangle, RotateCcw } from 'lucide-react';
+import { Compass, Layers, AlertTriangle, RotateCcw, Eye, EyeOff } from 'lucide-react';
 import {
+  CAMPUS_BOUNDS,
   CAMPUS_LOOK_AT,
-  CAMPUS_MAX_BOUNDS,
+  CAMPUS_ZONES,
+  MAX_PAN_BOUNDS,
   campusBuildingsGeoJSON,
+  getZoneBounds,
   type CampusBuilding,
 } from '../map/campusData';
 import { buildCampusMapStyle, type TileProvider } from '../map/campusStyle';
@@ -31,6 +34,8 @@ interface CampusMapProps {
   activeRoute: RouteResult | null;
   userOriginCoord?: LngLat | null;
   mapTilerKey?: string;
+  showBuildingLabels: boolean;
+  onToggleBuildingLabels: () => void;
 }
 
 function buildActiveRouteGeoJSON(
@@ -70,6 +75,8 @@ export function CampusMap({
   activeRoute,
   userOriginCoord,
   mapTilerKey,
+  showBuildingLabels,
+  onToggleBuildingLabels,
 }: CampusMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -83,6 +90,7 @@ export function CampusMap({
   const onSelectRef = useRef(onSelectBuilding);
 
   const [is3D, setIs3D] = useState(true);
+  const [activeZoneId, setActiveZoneId] = useState<string>('all');
   const [provider, setProvider] = useState<TileProvider>(
     mapTilerKey && mapTilerKey.trim() ? 'maptiler' : 'openfreemap'
   );
@@ -110,7 +118,7 @@ export function CampusMap({
         source: 'active-route',
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
-          'line-color': '#0c1e3a',
+          'line-color': '#0E2148',
           'line-width': 9,
           'line-opacity': 0.95,
         },
@@ -124,7 +132,7 @@ export function CampusMap({
         source: 'active-route',
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
-          'line-color': '#f5c518',
+          'line-color': '#ffcf5c',
           'line-width': 5,
         },
       });
@@ -159,12 +167,14 @@ export function CampusMap({
     const map = new MapLibreMap({
       container: containerRef.current,
       style: buildCampusMapStyle(initialProvider, mapTilerKey),
-      center: CAMPUS_LOOK_AT.center,
-      zoom: CAMPUS_LOOK_AT.zoom,
-      pitch: CAMPUS_LOOK_AT.pitch,
-      bearing: CAMPUS_LOOK_AT.bearing,
-      maxBounds: CAMPUS_MAX_BOUNDS,
-      minZoom: 14,
+      bounds: CAMPUS_BOUNDS,
+      fitBoundsOptions: {
+        padding: { top: 68, bottom: 56, left: 40, right: 40 },
+        pitch: prefersReducedMotion ? 0 : CAMPUS_LOOK_AT.pitch,
+        bearing: CAMPUS_LOOK_AT.bearing,
+      },
+      maxBounds: MAX_PAN_BOUNDS,
+      minZoom: 13.5,
       maxZoom: 19,
       attributionControl: false,
     });
@@ -223,7 +233,7 @@ export function CampusMap({
             'fill-extrusion-color': [
               'case',
               ['boolean', ['get', 'selected'], false],
-              '#f5c518',
+              '#ffcf5c',
               '#faf4e6',
             ],
             'fill-extrusion-height': ['get', 'yukseklik'],
@@ -242,7 +252,7 @@ export function CampusMap({
             'line-color': [
               'case',
               ['boolean', ['get', 'selected'], false],
-              '#0c1e3a',
+              '#0E2148',
               '#b8ab92',
             ],
             'line-width': [
@@ -357,7 +367,7 @@ export function CampusMap({
       const makePin = (label: string, bg: string, fg: string) => {
         const el = document.createElement('div');
         el.className =
-          'flex h-7 w-7 items-center justify-center rounded-full border-2 border-[#0c1e3a] text-xs font-extrabold shadow-lg';
+          'flex h-7 w-7 items-center justify-center rounded-full border-2 border-[#0E2148] text-xs font-extrabold shadow-lg';
         el.style.backgroundColor = bg;
         el.style.color = fg;
         el.textContent = label;
@@ -367,7 +377,7 @@ export function CampusMap({
       const startMarker = new Marker({ element: makePin('A', '#16a34a', '#ffffff') })
         .setLngLat(fullCoords[0])
         .addTo(map);
-      const endMarker = new Marker({ element: makePin('B', '#f5c518', '#0c1e3a') })
+      const endMarker = new Marker({ element: makePin('B', '#ffcf5c', '#0E2148') })
         .setLngLat(fullCoords[fullCoords.length - 1])
         .addTo(map);
       routeMarkersRef.current = [startMarker, endMarker];
@@ -384,7 +394,7 @@ export function CampusMap({
     }
   }, [activeRoute, userOriginCoord]);
 
-  // Bina verisi ve seçili bina vurgusunu güncelle
+  // Bina verisi, seçili bina vurgusu ve bina adı etiket görünürlüğünü güncelle
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -399,16 +409,21 @@ export function CampusMap({
     }
 
     markersRef.current.forEach((m) => m.remove());
+    if (!showBuildingLabels) {
+      markersRef.current = [];
+      return;
+    }
+
     markersRef.current = buildings.map((building) => {
       const isSelected = building.id === selectedBuildingId;
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.setAttribute('aria-label', `${building.ad} (${building.tur}) detaylarını aç`);
       btn.className = [
-        'group flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-semibold shadow-md transition-transform focus-visible:outline-2 focus-visible:outline-[#f5c518]',
+        'group flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-semibold shadow-md transition-transform focus-visible:outline-2 focus-visible:outline-[#ffcf5c]',
         isSelected
-          ? 'bg-[#f5c518] text-[#0c1e3a] ring-2 ring-[#0c1e3a] scale-105 z-20'
-          : 'bg-[#0c1e3a]/90 text-[#faf6ec] border border-white/20 hover:bg-[#132a4f] hover:scale-105',
+          ? 'bg-[#ffcf5c] text-[#0E2148] ring-2 ring-[#0E2148] scale-105 z-20'
+          : 'bg-[#0E2148]/90 text-[#faf6ec] border border-white/20 hover:bg-[#132a4f] hover:scale-105',
       ].join(' ');
 
       const labelSpan = document.createElement('span');
@@ -425,7 +440,7 @@ export function CampusMap({
         .setLngLat(building.koordinat)
         .addTo(map);
     });
-  }, [buildings, selectedBuildingId]);
+  }, [buildings, selectedBuildingId, showBuildingLabels]);
 
   // Seçilen binaya kamerayı odakla
   useEffect(() => {
@@ -448,29 +463,79 @@ export function CampusMap({
     if (!map) return;
     const next = !is3D;
     setIs3D(next);
-    map.easeTo({ pitch: next ? 52 : 0, duration: 350 });
+    map.easeTo({ pitch: next ? 48 : 0, duration: 350 });
   };
 
-  const handleResetView = () => {
+  const handleFocusZone = (zoneId: string) => {
     const map = mapRef.current;
     if (!map) return;
-    map.flyTo({
-      center: CAMPUS_LOOK_AT.center,
-      zoom: CAMPUS_LOOK_AT.zoom,
-      pitch: is3D ? CAMPUS_LOOK_AT.pitch : 0,
-      bearing: CAMPUS_LOOK_AT.bearing,
-      duration: 600,
+    setActiveZoneId(zoneId);
+    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (zoneId === 'all') {
+      map.fitBounds(CAMPUS_BOUNDS, {
+        padding: { top: 68, bottom: 56, left: 40, right: 40 },
+        pitch: is3D ? CAMPUS_LOOK_AT.pitch : 0,
+        bearing: CAMPUS_LOOK_AT.bearing,
+        duration: prefersReducedMotion ? 0 : 700,
+      });
+      return;
+    }
+
+    const zoneBounds = getZoneBounds(zoneId);
+    if (!zoneBounds) return;
+    map.fitBounds(zoneBounds, {
+      padding: { top: 72, bottom: 64, left: 48, right: 48 },
+      pitch: is3D ? 50 : 0,
+      maxZoom: 17.2,
+      duration: prefersReducedMotion ? 0 : 700,
     });
   };
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-[#d7e6c9]">
+    <div className="relative h-full w-full overflow-hidden bg-[#0E2148]">
       <div
         ref={containerRef}
         className="h-full w-full"
         role="region"
-        aria-label="Ankara Üniversitesi Ziraat Fakültesi Dışkapı Kampüsü 3 boyutlu haritası"
+        aria-label="Ankara Üniversitesi Dışkapı, TYS, GSF ve Veteriner yerleşkeleri 3 boyutlu haritası"
       />
+
+      {/* Hızlı Bölge Odaklanma Çubuğu (4 Yerleşke + Tümü) */}
+      <div
+        role="group"
+        aria-label="Yerleşke bölgelerine hızlı odaklan"
+        className="pointer-events-auto absolute left-3 right-16 top-3 z-10 flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar"
+      >
+        <button
+          type="button"
+          onClick={() => handleFocusZone('all')}
+          className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-xl border px-3 py-1.5 text-xs font-bold shadow-md transition-colors ${
+            activeZoneId === 'all'
+              ? 'border-[#0E2148] bg-[#ffcf5c] text-[#0E2148]'
+              : 'border-white/15 bg-[#0E2148]/90 text-[#faf6ec] hover:bg-[#132a4f]'
+          }`}
+        >
+          Tüm Yerleşke
+        </button>
+        {CAMPUS_ZONES.map((zone) => {
+          const active = activeZoneId === zone.id;
+          return (
+            <button
+              key={zone.id}
+              type="button"
+              onClick={() => handleFocusZone(zone.id)}
+              className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-xl border px-3 py-1.5 text-xs font-semibold shadow-md transition-colors ${
+                active
+                  ? 'border-[#0E2148] bg-[#ffcf5c] text-[#0E2148]'
+                  : 'border-white/15 bg-[#0E2148]/90 text-[#faf6ec] hover:bg-[#132a4f]'
+              }`}
+            >
+              {zone.shortName}
+            </button>
+          );
+        })}
+      </div>
 
       {/* Harita görünüm araçları (mobilde aktif rota kartıyla çakışmaz) */}
       <div
@@ -480,29 +545,52 @@ export function CampusMap({
       >
         <button
           type="button"
+          onClick={onToggleBuildingLabels}
+          aria-pressed={showBuildingLabels}
+          aria-label={
+            showBuildingLabels
+              ? 'Haritadaki bina adlarını gizle'
+              : 'Haritadaki bina adlarını göster'
+          }
+          className={`flex min-h-[44px] items-center gap-2 whitespace-nowrap rounded-xl border px-3.5 py-2 text-xs font-semibold shadow-lg transition-colors ${
+            showBuildingLabels
+              ? 'border-white/15 bg-[#0E2148]/95 text-[#faf6ec] hover:bg-[#132a4f]'
+              : 'border-[#ffcf5c]/45 bg-[#0E2148]/95 text-slate-300 hover:bg-[#132a4f] hover:text-white'
+          }`}
+        >
+          {showBuildingLabels ? (
+            <Eye className="h-4 w-4 shrink-0 text-[#ffcf5c]" aria-hidden="true" />
+          ) : (
+            <EyeOff className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+          )}
+          <span>{showBuildingLabels ? 'Bina Adları Açık' : 'Bina Adları Kapalı'}</span>
+        </button>
+
+        <button
+          type="button"
           onClick={handleToggle3D}
           aria-pressed={is3D}
           aria-label={is3D ? '2 boyutlu görünüme geç' : '3 boyutlu görünüme geç'}
-          className="flex min-h-[44px] items-center gap-2 rounded-xl border border-white/15 bg-[#0c1e3a]/95 px-3.5 py-2 text-xs font-semibold text-[#faf6ec] shadow-lg transition-colors hover:bg-[#132a4f]"
+          className="flex min-h-[44px] items-center gap-2 whitespace-nowrap rounded-xl border border-white/15 bg-[#0E2148]/95 px-3.5 py-2 text-xs font-semibold text-[#faf6ec] shadow-lg transition-colors hover:bg-[#132a4f]"
         >
-          <Layers className="h-4 w-4 text-[#f5c518]" aria-hidden="true" />
+          <Layers className="h-4 w-4 shrink-0 text-[#ffcf5c]" aria-hidden="true" />
           <span>{is3D ? '3B Görünüm' : '2B Görünüm'}</span>
         </button>
 
         <button
           type="button"
-          onClick={handleResetView}
-          aria-label="Kampüs genel görünümüne dön"
-          className="flex min-h-[44px] items-center gap-2 rounded-xl border border-white/15 bg-[#0c1e3a]/95 px-3.5 py-2 text-xs font-semibold text-[#faf6ec] shadow-lg transition-colors hover:bg-[#132a4f]"
+          onClick={() => handleFocusZone('all')}
+          aria-label="Tüm kampüs bölgelerine odaklan"
+          className="flex min-h-[44px] items-center gap-2 whitespace-nowrap rounded-xl border border-white/15 bg-[#0E2148]/95 px-3.5 py-2 text-xs font-semibold text-[#faf6ec] shadow-lg transition-colors hover:bg-[#132a4f]"
         >
-          <RotateCcw className="h-4 w-4 text-[#f5c518]" aria-hidden="true" />
-          <span>Kampüse Odaklan</span>
+          <RotateCcw className="h-4 w-4 shrink-0 text-[#ffcf5c]" aria-hidden="true" />
+          <span>Tümüne Odaklan</span>
         </button>
       </div>
 
       {/* Aktif harita katmanı göstergesi */}
-      <div className="pointer-events-none absolute bottom-3 left-3 z-10 hidden items-center gap-2 rounded-lg bg-[#0c1e3a]/85 px-2.5 py-1 text-[11px] text-slate-200 backdrop-blur-sm lg:flex">
-        <Compass className="h-3.5 w-3.5 text-[#f5c518]" aria-hidden="true" />
+      <div className="pointer-events-none absolute bottom-3 left-3 z-10 hidden items-center gap-2 rounded-lg bg-[#0E2148]/85 px-2.5 py-1 text-[11px] text-slate-200 backdrop-blur-sm lg:flex">
+        <Compass className="h-3.5 w-3.5 text-[#ffcf5c]" aria-hidden="true" />
         <span>
           Katman: {provider === 'maptiler' ? 'MapTiler Vektör' : 'OpenFreeMap (Açık Kaynak)'}
         </span>
@@ -512,9 +600,9 @@ export function CampusMap({
       {mapNotice && (
         <div
           role="status"
-          className="absolute left-3 right-16 top-3 z-20 flex items-start gap-2 rounded-xl border border-[#f5c518]/40 bg-[#0c1e3a]/95 px-3.5 py-2.5 text-xs text-slate-100 shadow-lg md:left-auto md:right-16 md:max-w-md"
+          className="absolute left-3 right-16 top-14 z-20 flex items-start gap-2 rounded-xl border border-[#ffcf5c]/40 bg-[#0E2148]/95 px-3.5 py-2.5 text-xs text-slate-100 shadow-lg md:left-auto md:right-16 md:max-w-md"
         >
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#f5c518]" aria-hidden="true" />
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#ffcf5c]" aria-hidden="true" />
           <p>{mapNotice}</p>
         </div>
       )}
@@ -523,10 +611,10 @@ export function CampusMap({
       {webglLost && (
         <div
           role="alert"
-          className="absolute inset-0 z-30 flex items-center justify-center bg-[#0c1e3a]/90 p-6 text-center"
+          className="absolute inset-0 z-30 flex items-center justify-center bg-[#0E2148]/90 p-6 text-center"
         >
           <div className="max-w-sm rounded-2xl border border-white/15 bg-[#132a4f] p-5 text-sm text-slate-100 shadow-xl">
-            <p className="font-semibold text-[#f5c518]">3B Harita Bağlamı Yenileniyor</p>
+            <p className="font-semibold text-[#ffcf5c]">3B Harita Bağlamı Yenileniyor</p>
             <p className="mt-1.5 text-slate-300">
               Tarayıcı grafik bağlamı geçici olarak kesildi. Sayfayı yenileyerek haritayı tekrar yükleyebilirsiniz.
             </p>

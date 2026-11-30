@@ -41,6 +41,7 @@ interface SearchSidebarProps {
   gpsError: string | null;
   gpsCoord: LngLat | null;
   activeRoute: RouteResult | null;
+  shareUrl: string | null;
 }
 
 export function SearchSidebar({
@@ -69,6 +70,7 @@ export function SearchSidebar({
   gpsError,
   gpsCoord,
   activeRoute,
+  shareUrl,
 }: SearchSidebarProps) {
   const buildingsListContent = (
     <div className="flex h-full flex-col">
@@ -212,6 +214,7 @@ export function SearchSidebar({
       gpsError={gpsError}
       gpsCoord={gpsCoord}
       activeRoute={activeRoute}
+      shareUrl={shareUrl}
       onMobileCollapse={mobileSheet ? onMobileClose : undefined}
     />
   );

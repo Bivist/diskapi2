@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Building2, Route, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Building2, Check, Route, Share2, X } from 'lucide-react';
 import {
   type BuildingCategory,
   type BuildingsDataset,
@@ -16,6 +16,11 @@ import { SearchSidebar, type SidebarTab } from './components/SearchSidebar';
 import { BuildingDrawer } from './components/BuildingDrawer';
 import { KvkkModal } from './components/KvkkModal';
 import { GPS_ORIGIN_ID } from './components/RoutePlannerPanel';
+import {
+  buildRouteShareUrl,
+  copyTextToClipboard,
+  parseRouteQueryParams,
+} from './utils/routeShare';
 
 interface PublicConfig {
   mapTilerKey: string;
@@ -50,6 +55,9 @@ export function App() {
   const [gpsError, setGpsError] = useState<string | null>(null);
 
   const [kvkkOpen, setKvkkOpen] = useState(false);
+  const [showBuildingLabels, setShowBuildingLabels] = useState(true);
+  const [mobileShareCopied, setMobileShareCopied] = useState(false);
+  const urlHydratedRef = useRef(false);
 
   // Bina verisini, yürüyüş yolu ağını ve herkese açık yapılandırmayı yükle
   useEffect(() => {
@@ -62,11 +70,26 @@ export function App() {
       })
       .then((dataset) => {
         if (!active) return;
-        setBuildings(dataset.binalar || []);
+        const loadedBuildings = dataset.binalar || [];
+        setBuildings(loadedBuildings);
         setBuildingsLoading(false);
+
+        if (!urlHydratedRef.current) {
+          const { fromId, toId } = parseRouteQueryParams(window.location.search, loadedBuildings);
+          urlHydratedRef.current = true;
+          if (fromId || toId) {
+            if (fromId) setRouteFromId(fromId);
+            if (toId) setRouteToId(toId);
+            setDesktopTab('route');
+            if (!fromId && toId && window.innerWidth < 1024) {
+              setMobileSheet('route');
+            }
+          }
+        }
       })
       .catch((err) => {
         if (!active) return;
+        urlHydratedRef.current = true;
         setBuildingsError(err instanceof Error ? err.message : 'Bina listesi alınamadı.');
         setBuildingsLoading(false);
       });
@@ -191,6 +214,51 @@ export function App() {
       ? gpsCoord
       : null;
 
+  const shareUrl = useMemo(
+    () => buildRouteShareUrl(routeFromId, routeToId, GPS_ORIGIN_ID),
+    [routeFromId, routeToId]
+  );
+
+  // Aktif rota seçimi değiştikçe URL sorgu parametrelerini senkronize et
+  useEffect(() => {
+    if (!urlHydratedRef.current) return;
+
+    const params = new URLSearchParams(window.location.search);
+    if (routeFromId && routeFromId !== GPS_ORIGIN_ID && routeFromId !== routeToId) {
+      params.set('from', routeFromId);
+    } else {
+      params.delete('from');
+    }
+
+    if (routeToId) {
+      params.set('to', routeToId);
+    } else {
+      params.delete('to');
+    }
+
+    const query = params.toString();
+    const nextUrl = `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`;
+    const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    if (nextUrl !== currentUrl) {
+      window.history.replaceState(null, '', nextUrl);
+    }
+  }, [routeFromId, routeToId]);
+
+  useEffect(() => {
+    setMobileShareCopied(false);
+  }, [shareUrl]);
+
+  const handleMobileShare = useCallback(async () => {
+    if (!shareUrl) return;
+    const ok = await copyTextToClipboard(shareUrl);
+    if (ok) {
+      setMobileShareCopied(true);
+      window.setTimeout(() => setMobileShareCopied(false), 2400);
+    } else {
+      setMobileSheet('route');
+    }
+  }, [shareUrl]);
+
   return (
     <div className="flex h-dvh w-full flex-col overflow-hidden bg-[#0c1e3a]">
       {/* Üst Gezinti Çubuğu */}
@@ -245,6 +313,7 @@ export function App() {
           gpsError={gpsError}
           gpsCoord={gpsCoord}
           activeRoute={activeRoute}
+          shareUrl={shareUrl}
         />
 
         <main className="relative min-w-0 flex-1">
@@ -256,6 +325,8 @@ export function App() {
             activeRoute={activeRoute}
             userOriginCoord={userOriginForMap}
             mapTilerKey={publicConfig.mapTilerKey}
+            showBuildingLabels={showBuildingLabels}
+            onToggleBuildingLabels={() => setShowBuildingLabels((prev) => !prev)}
           />
 
           {/* Mobil: Aktif rota özeti kartı (haritayı kapatmadan alt çubuğun üstünde durur) */}
@@ -270,14 +341,30 @@ export function App() {
                   {activeRoute.distanceMeters} m · ~{activeRoute.estimatedWalkMinutes} dk yürüyüş
                 </p>
                 <p className="truncate text-xs text-slate-200">
-                  Adımları görmek için dokunun
+                  {mobileShareCopied
+                    ? 'Rota bağlantısı kopyalandı!'
+                    : 'Adımları görmek için dokunun'}
                 </p>
               </button>
+              {shareUrl && (
+                <button
+                  type="button"
+                  onClick={handleMobileShare}
+                  aria-label="Rota bağlantısını paylaş"
+                  className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-white/15 bg-[#132a4f] text-[#f5c518] hover:bg-[#1d3c6e]"
+                >
+                  {mobileShareCopied ? (
+                    <Check className="h-4 w-4 text-emerald-300" aria-hidden="true" />
+                  ) : (
+                    <Share2 className="h-4 w-4" aria-hidden="true" />
+                  )}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={handleClearRoute}
                 aria-label="Rotayı temizle"
-                className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl text-slate-300 hover:bg-[#132a4f] hover:text-white"
+                className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-slate-300 hover:bg-[#132a4f] hover:text-white"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
