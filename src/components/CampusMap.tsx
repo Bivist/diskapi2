@@ -21,6 +21,10 @@ import {
   Eye,
   EyeOff,
   PanelLeftOpen,
+  SlidersHorizontal,
+  ChevronDown,
+  ChevronUp,
+  Sparkles,
 } from 'lucide-react';
 import {
   CAMPUS_BOUNDS,
@@ -53,10 +57,57 @@ interface CampusMapProps {
   goats: CampusGoat[];
   collectedGoatIds: string[];
   showGoatsOnMap: boolean;
+  onToggleShowGoats: () => void;
   onSelectGoat: (goat: CampusGoat) => void;
   focusZoneRequest?: { zoneId: string; token: number } | null;
   sidebarOpen: boolean;
   onOpenSidebar: () => void;
+}
+
+const ZONE_CAMERA_ANGLES: Record<string, { bearing: number; pitch: number }> = {
+  'diskapi-meteo': { bearing: 8, pitch: 46 },
+  tys: { bearing: -14, pitch: 46 },
+  gsf: { bearing: 22, pitch: 48 },
+  vet: { bearing: -20, pitch: 46 },
+  koprualti: { bearing: -18, pitch: 48 },
+};
+
+function easeInOutCubic(t: number): number {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
+
+function getZoneCameraPose(
+  zoneIds: string[],
+  is3D: boolean
+): { bearing: number; pitch: number } {
+  if (zoneIds.length === 0) {
+    return {
+      bearing: CAMPUS_LOOK_AT.bearing,
+      pitch: is3D ? CAMPUS_LOOK_AT.pitch : 0,
+    };
+  }
+  if (zoneIds.length === 1) {
+    const preset = ZONE_CAMERA_ANGLES[zoneIds[0]];
+    if (preset) {
+      return {
+        bearing: preset.bearing,
+        pitch: is3D ? preset.pitch : 0,
+      };
+    }
+  }
+  let sumBearing = 0;
+  let count = 0;
+  for (const id of zoneIds) {
+    const preset = ZONE_CAMERA_ANGLES[id];
+    if (preset) {
+      sumBearing += preset.bearing;
+      count += 1;
+    }
+  }
+  return {
+    bearing: count > 0 ? Math.round(sumBearing / count) : CAMPUS_LOOK_AT.bearing,
+    pitch: is3D ? 45 : 0,
+  };
 }
 
 function buildActiveRouteGeoJSON(
@@ -101,6 +152,7 @@ export function CampusMap({
   goats,
   collectedGoatIds,
   showGoatsOnMap,
+  onToggleShowGoats,
   onSelectGoat,
   focusZoneRequest,
   sidebarOpen,
@@ -124,6 +176,9 @@ export function CampusMap({
   const prevRouteRef = useRef<RouteResult | null>(activeRoute);
 
   const [is3D, setIs3D] = useState(true);
+  const [toolsOpen, setToolsOpen] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
+  );
   const [selectedZoneIds, setSelectedZoneIds] = useState<string[]>([]);
   const [focusTick, setFocusTick] = useState(0);
   const [goatsZoomVisible, setGoatsZoomVisible] = useState(false);
@@ -455,13 +510,30 @@ export function CampusMap({
       for (const pt of fullCoords) bounds.extend(pt);
 
       const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      map.fitBounds(bounds, {
+      const routeCam = map.cameraForBounds(bounds, {
         padding: { top: 80, bottom: 140, left: 60, right: 60 },
-        maxZoom: 17.6,
-        duration: prefersReducedMotion ? 0 : 750,
+        maxZoom: 17.4,
       });
+      if (routeCam?.center) {
+        map.flyTo({
+          center: routeCam.center,
+          zoom: Math.min(routeCam.zoom ?? 16.5, 17.4),
+          pitch: is3D ? 52 : 0,
+          curve: 1.55,
+          minZoom: 14.4,
+          duration: prefersReducedMotion ? 0 : 1200,
+          essential: true,
+          easing: easeInOutCubic,
+        });
+      } else {
+        map.fitBounds(bounds, {
+          padding: { top: 80, bottom: 140, left: 60, right: 60 },
+          maxZoom: 17.4,
+          duration: prefersReducedMotion ? 0 : 950,
+        });
+      }
     }
-  }, [activeRoute, userOriginCoord]);
+  }, [activeRoute, userOriginCoord, is3D]);
 
   // Seçili bina veya yeni aktif rota tetiklendiğinde gizli bölgedeyse tüm yerleşkeyi aç
   useEffect(() => {
@@ -535,18 +607,45 @@ export function CampusMap({
     const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const targetBounds = getMultiZoneBounds(selectedZoneIds);
     const isAll = selectedZoneIds.length === 0;
+    const { bearing, pitch } = getZoneCameraPose(selectedZoneIds, is3D);
+    const padding = isAll
+      ? { top: 64, bottom: 44, left: 32, right: 32 }
+      : { top: 56, bottom: 24, left: 20, right: 20 };
+    const maxZoom = isAll ? 16.1 : 18.5;
 
-    map.fitBounds(targetBounds, {
-      padding: isAll
-        ? { top: 68, bottom: 56, left: 40, right: 40 }
-        : { top: 76, bottom: 60, left: 48, right: 48 },
-      pitch: is3D ? (isAll ? CAMPUS_LOOK_AT.pitch : 50) : 0,
-      bearing: isAll ? CAMPUS_LOOK_AT.bearing : 12,
-      maxZoom: isAll ? 16.2 : 16.5,
-      duration: prefersReducedMotion ? 0 : 950,
-      essential: true,
-      easing: (t) => 1 - Math.pow(1 - t, 3),
+    const cam = map.cameraForBounds(targetBounds, {
+      padding,
+      maxZoom,
+      bearing,
     });
+
+    if (cam?.center) {
+      const baseZoom = cam.zoom ?? (isAll ? 15.2 : 17.2);
+      const pitchBoost = !isAll && is3D ? 0.55 : 0;
+      const targetZoom = Math.min(baseZoom + pitchBoost, isAll ? 16.1 : 18.6);
+
+      map.flyTo({
+        center: cam.center,
+        zoom: targetZoom,
+        pitch,
+        bearing,
+        curve: 1.75,
+        minZoom: isAll ? 14.1 : 14.6,
+        duration: prefersReducedMotion ? 0 : 1550,
+        essential: true,
+        easing: easeInOutCubic,
+      });
+    } else {
+      map.fitBounds(targetBounds, {
+        padding,
+        pitch,
+        bearing,
+        maxZoom,
+        duration: prefersReducedMotion ? 0 : 1200,
+        essential: true,
+        easing: easeInOutCubic,
+      });
+    }
   }, [selectedZoneIds, focusTick, is3D]);
 
   // Bina verisi, seçili bina vurgusu ve bina adı etiket görünürlüğünü güncelle
@@ -616,8 +715,11 @@ export function CampusMap({
     map.flyTo({
       center: selected.koordinat,
       zoom: Math.max(map.getZoom(), 17.2),
-      pitch: is3D ? 55 : 0,
-      duration: prefersReducedMotion ? 0 : 750,
+      pitch: is3D ? 56 : 0,
+      curve: 1.55,
+      duration: prefersReducedMotion ? 0 : 1150,
+      essential: true,
+      easing: easeInOutCubic,
     });
   }, [selectedBuildingId, buildings, is3D]);
 
@@ -809,54 +911,113 @@ export function CampusMap({
         })}
       </div>
 
-      {/* Harita görünüm araçları (mobilde aktif rota kartıyla çakışmaz) */}
+      {/* Sağ Alt Açılır-Kapanır Harita Araçları Menüsü (mobilde aktif rota kartıyla çakışmaz) */}
       <div
-        className={`pointer-events-auto absolute right-3 z-10 flex flex-col gap-2 lg:bottom-10 ${
+        className={`pointer-events-auto absolute right-3 z-10 flex flex-col items-end gap-2 lg:bottom-10 ${
           activeRoute ? 'bottom-22' : 'bottom-4'
         }`}
       >
-        <button
-          type="button"
-          onClick={onToggleBuildingLabels}
-          aria-pressed={showBuildingLabels}
-          aria-label={
-            showBuildingLabels
-              ? 'Haritadaki bina adlarını gizle'
-              : 'Haritadaki bina adlarını göster'
-          }
-          className={`flex min-h-[44px] items-center gap-2 whitespace-nowrap rounded-xl border px-3.5 py-2 text-xs font-semibold shadow-lg transition-colors ${
-            showBuildingLabels
-              ? 'border-white/15 bg-[#0E2148]/95 text-[#faf6ec] hover:bg-[#132a4f]'
-              : 'border-[#ffcf5c]/45 bg-[#0E2148]/95 text-slate-300 hover:bg-[#132a4f] hover:text-white'
+        <div
+          id="map-tools-drawer"
+          aria-hidden={!toolsOpen}
+          className={`flex origin-bottom-right flex-col gap-2 transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
+            toolsOpen
+              ? 'translate-y-0 scale-100 opacity-100'
+              : 'pointer-events-none translate-y-2 scale-95 opacity-0'
           }`}
         >
-          {showBuildingLabels ? (
-            <Eye className="h-4 w-4 shrink-0 text-[#ffcf5c]" aria-hidden="true" />
-          ) : (
-            <EyeOff className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+          {toolsOpen && (
+            <>
+              <button
+                type="button"
+                onClick={onToggleBuildingLabels}
+                aria-pressed={showBuildingLabels}
+                aria-label={
+                  showBuildingLabels
+                    ? 'Haritadaki bina adlarını gizle'
+                    : 'Haritadaki bina adlarını göster'
+                }
+                className={`flex min-h-[44px] items-center gap-2 whitespace-nowrap rounded-xl border px-3.5 py-2 text-xs font-semibold shadow-lg transition-colors ${
+                  showBuildingLabels
+                    ? 'border-white/15 bg-[#0E2148]/95 text-[#faf6ec] hover:bg-[#132a4f]'
+                    : 'border-[#ffcf5c]/45 bg-[#0E2148]/95 text-slate-300 hover:bg-[#132a4f] hover:text-white'
+                }`}
+              >
+                {showBuildingLabels ? (
+                  <Eye className="h-4 w-4 shrink-0 text-[#ffcf5c]" aria-hidden="true" />
+                ) : (
+                  <EyeOff className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+                )}
+                <span>{showBuildingLabels ? 'Bina Adları Açık' : 'Bina Adları Kapalı'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onToggleShowGoats}
+                aria-pressed={showGoatsOnMap}
+                aria-label={
+                  showGoatsOnMap
+                    ? 'Haritadaki keçileri gizle'
+                    : 'Haritadaki keçileri göster'
+                }
+                className={`flex min-h-[44px] items-center gap-2 whitespace-nowrap rounded-xl border px-3.5 py-2 text-xs font-semibold shadow-lg transition-colors ${
+                  showGoatsOnMap
+                    ? 'border-white/15 bg-[#0E2148]/95 text-[#faf6ec] hover:bg-[#132a4f]'
+                    : 'border-[#ffcf5c]/45 bg-[#0E2148]/95 text-slate-300 hover:bg-[#132a4f] hover:text-white'
+                }`}
+              >
+                <Sparkles
+                  className={`h-4 w-4 shrink-0 ${
+                    showGoatsOnMap ? 'text-[#ffcf5c]' : 'text-slate-400'
+                  }`}
+                  aria-hidden="true"
+                />
+                <span>{showGoatsOnMap ? 'Keçiler Açık' : 'Keçiler Kapalı'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleToggle3D}
+                aria-pressed={is3D}
+                aria-label={is3D ? '2 boyutlu görünüme geç' : '3 boyutlu görünüme geç'}
+                className="flex min-h-[44px] items-center gap-2 whitespace-nowrap rounded-xl border border-white/15 bg-[#0E2148]/95 px-3.5 py-2 text-xs font-semibold text-[#faf6ec] shadow-lg transition-colors hover:bg-[#132a4f]"
+              >
+                <Layers className="h-4 w-4 shrink-0 text-[#ffcf5c]" aria-hidden="true" />
+                <span>{is3D ? '3B Görünüm' : '2B Görünüm'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleSelectAllZones}
+                aria-label="Tüm kampüs bölgelerine odaklan"
+                className="flex min-h-[44px] items-center gap-2 whitespace-nowrap rounded-xl border border-white/15 bg-[#0E2148]/95 px-3.5 py-2 text-xs font-semibold text-[#faf6ec] shadow-lg transition-colors hover:bg-[#132a4f]"
+              >
+                <RotateCcw className="h-4 w-4 shrink-0 text-[#ffcf5c]" aria-hidden="true" />
+                <span>Tümüne Odaklan</span>
+              </button>
+            </>
           )}
-          <span>{showBuildingLabels ? 'Bina Adları Açık' : 'Bina Adları Kapalı'}</span>
-        </button>
+        </div>
 
         <button
           type="button"
-          onClick={handleToggle3D}
-          aria-pressed={is3D}
-          aria-label={is3D ? '2 boyutlu görünüme geç' : '3 boyutlu görünüme geç'}
-          className="flex min-h-[44px] items-center gap-2 whitespace-nowrap rounded-xl border border-white/15 bg-[#0E2148]/95 px-3.5 py-2 text-xs font-semibold text-[#faf6ec] shadow-lg transition-colors hover:bg-[#132a4f]"
+          onClick={() => setToolsOpen((prev) => !prev)}
+          aria-expanded={toolsOpen}
+          aria-controls="map-tools-drawer"
+          aria-label={toolsOpen ? 'Harita araçlarını gizle' : 'Harita araçlarını aç'}
+          className={`flex min-h-[44px] items-center gap-2 whitespace-nowrap rounded-xl border px-3.5 py-2 text-xs font-bold shadow-lg transition-colors ${
+            toolsOpen
+              ? 'border-[#ffcf5c]/60 bg-[#ffcf5c] text-[#0E2148]'
+              : 'border-white/15 bg-[#0E2148]/95 text-[#faf6ec] hover:bg-[#132a4f]'
+          }`}
         >
-          <Layers className="h-4 w-4 shrink-0 text-[#ffcf5c]" aria-hidden="true" />
-          <span>{is3D ? '3B Görünüm' : '2B Görünüm'}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={handleSelectAllZones}
-          aria-label="Tüm kampüs bölgelerine odaklan"
-          className="flex min-h-[44px] items-center gap-2 whitespace-nowrap rounded-xl border border-white/15 bg-[#0E2148]/95 px-3.5 py-2 text-xs font-semibold text-[#faf6ec] shadow-lg transition-colors hover:bg-[#132a4f]"
-        >
-          <RotateCcw className="h-4 w-4 shrink-0 text-[#ffcf5c]" aria-hidden="true" />
-          <span>Tümüne Odaklan</span>
+          <SlidersHorizontal className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>Harita Araçları</span>
+          {toolsOpen ? (
+            <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          ) : (
+            <ChevronUp className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          )}
         </button>
       </div>
 

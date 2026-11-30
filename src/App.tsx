@@ -397,6 +397,7 @@ export function App() {
             goats={CAMPUS_GOATS}
             collectedGoatIds={collectedGoatIds}
             showGoatsOnMap={showGoatsOnMap}
+            onToggleShowGoats={() => setShowGoatsOnMap((prev) => !prev)}
             onSelectGoat={handleSelectGoat}
             focusZoneRequest={focusZoneRequest}
             sidebarOpen={desktopSidebarOpen}
