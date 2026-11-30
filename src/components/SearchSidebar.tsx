@@ -1,7 +1,9 @@
-import { Search, Building2, ChevronRight, X, Route } from 'lucide-react';
+import { Search, Building2, ChevronRight, X, Route, Sparkles, PanelLeftClose } from 'lucide-react';
 import type { BuildingCategory, CampusBuilding } from '../map/campusData';
 import type { LngLat, RouteResult } from '../routing/dijkstra';
+import { CAMPUS_GOATS, type CampusGoat } from '../game/goatGame';
 import { RoutePlannerPanel } from './RoutePlannerPanel';
+import { GoatCollectionPanel } from './GoatCollectionPanel';
 
 const CATEGORIES: BuildingCategory[] = [
   'Tümü',
@@ -12,7 +14,7 @@ const CATEGORIES: BuildingCategory[] = [
   'Laboratuvar',
 ];
 
-export type SidebarTab = 'buildings' | 'route';
+export type SidebarTab = 'buildings' | 'route' | 'goats';
 
 interface SearchSidebarProps {
   activeTab: SidebarTab;
@@ -27,6 +29,8 @@ interface SearchSidebarProps {
   onSelectBuilding: (building: CampusBuilding) => void;
   isLoading: boolean;
   loadError: string | null;
+  desktopOpen: boolean;
+  onToggleDesktop: () => void;
   mobileSheet: SidebarTab | null;
   onMobileClose: () => void;
   // Yol tarifi özellikleri
@@ -42,6 +46,15 @@ interface SearchSidebarProps {
   gpsCoord: LngLat | null;
   activeRoute: RouteResult | null;
   shareUrl: string | null;
+  // Keçi oyunu özellikleri
+  collectedGoatIds: string[];
+  showGoatsOnMap: boolean;
+  onToggleShowGoats: () => void;
+  soundMuted: boolean;
+  onToggleSound: () => void;
+  onFocusGoatOnMap: (goat: CampusGoat) => void;
+  onSelectGoat: (goat: CampusGoat) => void;
+  onResetGoatGame: () => void;
 }
 
 export function SearchSidebar({
@@ -57,6 +70,8 @@ export function SearchSidebar({
   onSelectBuilding,
   isLoading,
   loadError,
+  desktopOpen,
+  onToggleDesktop,
   mobileSheet,
   onMobileClose,
   routeFromId,
@@ -71,6 +86,14 @@ export function SearchSidebar({
   gpsCoord,
   activeRoute,
   shareUrl,
+  collectedGoatIds,
+  showGoatsOnMap,
+  onToggleShowGoats,
+  soundMuted,
+  onToggleSound,
+  onFocusGoatOnMap,
+  onSelectGoat,
+  onResetGoatGame,
 }: SearchSidebarProps) {
   const buildingsListContent = (
     <div className="flex h-full flex-col">
@@ -219,61 +242,126 @@ export function SearchSidebar({
     />
   );
 
+  const goatsContent = (
+    <GoatCollectionPanel
+      collectedIds={collectedGoatIds}
+      showGoatsOnMap={showGoatsOnMap}
+      onToggleShowGoats={onToggleShowGoats}
+      soundMuted={soundMuted}
+      onToggleSound={onToggleSound}
+      onFocusGoatOnMap={(goat) => {
+        onFocusGoatOnMap(goat);
+        onMobileClose();
+      }}
+      onSelectGoat={(goat) => {
+        onSelectGoat(goat);
+        onMobileClose();
+      }}
+      onResetGame={onResetGoatGame}
+    />
+  );
+
   return (
     <>
-      {/* Masaüstü Sol Panel */}
+      {/* Masaüstü Açılır-Kapanır Sol Panel */}
       <aside
-        aria-label="Kampüs rehberi ve yol tarifi"
-        className="hidden h-full w-[370px] shrink-0 flex-col border-r border-white/10 bg-[#0c1e3a] lg:flex"
+        aria-label="Kampüs rehberi, yol tarifi ve keçi avı"
+        aria-hidden={!desktopOpen}
+        className={`hidden h-full shrink-0 overflow-hidden bg-[#0c1e3a] transition-[width,opacity] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none lg:flex ${
+          desktopOpen
+            ? 'w-[380px] border-r border-white/10 opacity-100'
+            : 'pointer-events-none w-0 border-r-0 opacity-0'
+        }`}
       >
-        <div
-          role="tablist"
-          aria-label="Panel sekmeleri"
-          className="grid grid-cols-2 gap-1.5 border-b border-white/10 bg-[#08152b] p-2"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'buildings'}
-            onClick={() => onTabChange('buildings')}
-            className={`flex min-h-[42px] items-center justify-center gap-2 rounded-xl text-xs font-bold transition-colors ${
-              activeTab === 'buildings'
-                ? 'bg-[#f5c518] text-[#0c1e3a]'
-                : 'text-slate-200 hover:bg-[#132a4f]'
-            }`}
-          >
-            <Building2 className="h-4 w-4" aria-hidden="true" />
-            <span>Binalar ({buildings.length})</span>
-          </button>
+        <div className="flex h-full w-[380px] shrink-0 flex-col">
+          <div className="flex items-center gap-1.5 border-b border-white/10 bg-[#08152b] p-2">
+            <div
+              role="tablist"
+              aria-label="Panel sekmeleri"
+              className="grid flex-1 grid-cols-3 gap-1"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'buildings'}
+                onClick={() => onTabChange('buildings')}
+                className={`flex min-h-[42px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-2 text-xs font-bold transition-colors ${
+                  activeTab === 'buildings'
+                    ? 'bg-[#f5c518] text-[#0c1e3a]'
+                    : 'text-slate-200 hover:bg-[#132a4f]'
+                }`}
+              >
+                <Building2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Binalar ({buildings.length})</span>
+              </button>
 
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'route'}
-            onClick={() => onTabChange('route')}
-            className={`flex min-h-[42px] items-center justify-center gap-2 rounded-xl text-xs font-bold transition-colors ${
-              activeTab === 'route'
-                ? 'bg-[#f5c518] text-[#0c1e3a]'
-                : 'text-slate-200 hover:bg-[#132a4f]'
-            }`}
-          >
-            <Route className="h-4 w-4" aria-hidden="true" />
-            <span>Yol Tarifi</span>
-          </button>
-        </div>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'route'}
+                onClick={() => onTabChange('route')}
+                className={`flex min-h-[42px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-2 text-xs font-bold transition-colors ${
+                  activeTab === 'route'
+                    ? 'bg-[#f5c518] text-[#0c1e3a]'
+                    : 'text-slate-200 hover:bg-[#132a4f]'
+                }`}
+              >
+                <Route className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Yol Tarifi</span>
+              </button>
 
-        <div className="min-h-0 flex-1 overflow-hidden">
-          {activeTab === 'buildings' ? buildingsListContent : routeContent}
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'goats'}
+                onClick={() => onTabChange('goats')}
+                className={`flex min-h-[42px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-2 text-xs font-bold transition-colors ${
+                  activeTab === 'goats'
+                    ? 'bg-[#f5c518] text-[#0c1e3a]'
+                    : 'text-slate-200 hover:bg-[#132a4f]'
+                }`}
+              >
+                <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="font-mono-num">
+                  Keçiler ({collectedGoatIds.length}/{CAMPUS_GOATS.length})
+                </span>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={onToggleDesktop}
+              aria-label="Sol menüyü kapat"
+              title="Sol menüyü gizle"
+              className="flex min-h-[42px] min-w-[40px] shrink-0 items-center justify-center rounded-xl border border-white/10 text-slate-300 transition-colors hover:bg-[#132a4f] hover:text-[#f5c518]"
+            >
+              <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+
+          <div className="min-h-0 flex-1 overflow-hidden">
+            {activeTab === 'buildings'
+              ? buildingsListContent
+              : activeTab === 'route'
+                ? routeContent
+                : goatsContent}
+          </div>
         </div>
       </aside>
 
-      {/* Mobil Alt Çekmece (Bina Arama veya Yol Tarifi) */}
+      {/* Mobil Alt Çekmece (Bina Arama, Yol Tarifi veya Keçi Avı) */}
       {mobileSheet && (
         <div
           className="fixed inset-0 z-40 flex flex-col justify-end bg-black/55 backdrop-blur-xs lg:hidden"
           role="dialog"
           aria-modal="true"
-          aria-label={mobileSheet === 'buildings' ? 'Bina arama listesi' : 'Yol tarifi planlayıcı'}
+          aria-label={
+            mobileSheet === 'buildings'
+              ? 'Bina arama listesi'
+              : mobileSheet === 'route'
+                ? 'Yol tarifi planlayıcı'
+                : 'Ankara keçisi avı koleksiyonu'
+          }
         >
           <div className="flex max-h-[82vh] flex-col rounded-t-3xl border-t border-white/15 bg-[#0c1e3a] shadow-2xl">
             <div className="mx-auto mt-2.5 h-1.5 w-10 rounded-full bg-white/20" aria-hidden="true" />
@@ -281,7 +369,9 @@ export function SearchSidebar({
               <span className="font-display text-sm font-bold text-[#faf6ec]">
                 {mobileSheet === 'buildings'
                   ? `Bina ve Bölüm Rehberi (${buildings.length})`
-                  : 'Nereden Nereye (Yol Tarifi)'}
+                  : mobileSheet === 'route'
+                    ? 'Nereden Nereye (Yol Tarifi)'
+                    : `Keçi Koleksiyonu (${collectedGoatIds.length}/${CAMPUS_GOATS.length})`}
               </span>
               <button
                 type="button"
@@ -293,7 +383,11 @@ export function SearchSidebar({
               </button>
             </div>
             <div className="min-h-0 flex-1 overflow-hidden">
-              {mobileSheet === 'buildings' ? buildingsListContent : routeContent}
+              {mobileSheet === 'buildings'
+                ? buildingsListContent
+                : mobileSheet === 'route'
+                  ? routeContent
+                  : goatsContent}
             </div>
           </div>
         </div>

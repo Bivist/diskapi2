@@ -1,6 +1,40 @@
+import polygonClipping from 'polygon-clipping';
 import type { LngLat } from '../routing/dijkstra';
 
 export type BuildingCategory = 'Tümü' | 'Akademik' | 'Amfi' | 'İdari' | 'Sosyal' | 'Laboratuvar';
+
+export interface BuildingPhoto {
+  url: string;
+  baslik: string;
+}
+
+export type FloorRoomKind =
+  | 'amfi'
+  | 'laboratuvar'
+  | 'ofis'
+  | 'sosyal'
+  | 'ortak'
+  | 'giris';
+
+export interface FloorPlanRoom {
+  id: string;
+  kod: string;
+  ad: string;
+  tur: FloorRoomKind;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  aciklama?: string;
+}
+
+export interface BuildingFloorPlan {
+  katNo: number;
+  katAdi: string;
+  odalar: FloorPlanRoom[];
+  merdiven?: Array<{ x: number; y: number; etiket?: string }>;
+  giris?: { x: number; y: number; etiket?: string };
+}
 
 export interface CampusBuilding {
   id: string;
@@ -13,6 +47,8 @@ export interface CampusBuilding {
   katSayisi: number;
   aciklama: string;
   footprint: LngLat[];
+  fotograflar?: BuildingPhoto[];
+  katPlanlari?: BuildingFloorPlan[];
 }
 
 export interface BuildingsDataset {
@@ -29,9 +65,8 @@ export interface CampusZone {
 }
 
 /**
- * 4 yerleşke bölgesi [boylam, enlem] koordinatları.
- * Not: "vet" bölgesinin son koordinat çifti mesajda kesildiği için ([32.864975, 39.)
- * poligonun düzgün kapanması adına [32.864975, 39.959050] ile kapatılmıştır.
+ * 5 yerleşke bölgesi [boylam, enlem] koordinatları:
+ * Dışkapı / Meteo Tarafı, TYS Tarafı, GSF, Veteriner Tarafı ve Köprüaltı.
  */
 export const CAMPUS_ZONES: CampusZone[] = [
   {
@@ -95,7 +130,18 @@ export const CAMPUS_ZONES: CampusZone[] = [
       [32.859979, 39.954853], [32.860445, 39.954544], [32.860754, 39.954822],
       [32.861716, 39.955727], [32.862938, 39.956844], [32.863199, 39.957088],
       [32.863458, 39.957299], [32.863762, 39.957645], [32.864530, 39.958539],
-      [32.864975, 39.959050],
+      [32.864975, 39.958971], [32.864820, 39.959161], [32.864278, 39.959197],
+      [32.863747, 39.959140], [32.863979, 39.959524],
+    ],
+  },
+  {
+    id: 'koprualti',
+    name: 'Köprüaltı',
+    shortName: 'Köprüaltı',
+    coordinates: [
+      [32.862851, 39.964845], [32.862009, 39.962799], [32.861401, 39.961265],
+      [32.860897, 39.960286], [32.861478, 39.960201], [32.861677, 39.961001],
+      [32.861926, 39.961791], [32.862423, 39.962996], [32.863134, 39.964695],
     ],
   },
 ];
@@ -210,21 +256,45 @@ export interface PointFeatureCollection {
 }
 
 /**
- * Tüm 4 yerleşke bölgesini tek bir çok-delikli (Multi-hole) Polygon olarak maskeler.
- * Dışarıda kalan tüm alanlar #0E2148 lacivert maske ile kapatılır.
+ * Seçili yerleşke bölgelerini (boşsa tüm 5 bölgeyi) dışarıda bırakan
+ * çakışmasız MultiPolygon lacivert maske üretir.
+ * Bitişik bölgeler birleştirilip dış çerçeveden çıkarıldığı için yakınlaştırmada
+ * delik ters dönmesi (earcut/tesselation bozulması) yaşanmaz ve seçilmeyen
+ * bölgeler tamamen karanlık maske altında kalır.
  */
-export function campusMaskGeoJSON(): PolygonFeatureCollection {
+export function campusMaskGeoJSON(activeZoneIds?: string[]): MultiPolygonFeatureCollection {
   const outerWorldRing = ensureWinding(
     [
-      [31.5, 38.5],
-      [34.2, 38.5],
-      [34.2, 41.2],
-      [31.5, 41.2],
+      [32.72, 39.88],
+      [33.00, 39.88],
+      [33.00, 40.06],
+      [32.72, 40.06],
     ],
     false
   );
 
-  const holeRings = CAMPUS_ZONES.map((zone) => ensureWinding(zone.coordinates, true));
+  const activeZones =
+    activeZoneIds && activeZoneIds.length > 0
+      ? CAMPUS_ZONES.filter((zone) => activeZoneIds.includes(zone.id))
+      : CAMPUS_ZONES;
+
+  const outerPoly: polygonClipping.Polygon = [outerWorldRing.map(([x, y]) => [x, y])];
+  const zonePolys: polygonClipping.Polygon[] = activeZones.map((zone) => [
+    ensureWinding(zone.coordinates, false).map(([x, y]) => [x, y]),
+  ]);
+
+  const diffResult =
+    zonePolys.length > 0
+      ? polygonClipping.difference(outerPoly, ...zonePolys)
+      : [outerPoly];
+
+  const normalizedMultiPolygon: LngLat[][][] = diffResult
+    .map((poly) =>
+      poly
+        .map((ring, idx) => ensureWinding(ring as LngLat[], idx > 0))
+        .filter((ring) => ring.length >= 4)
+    )
+    .filter((poly) => poly.length > 0);
 
   return {
     type: 'FeatureCollection',
@@ -233,28 +303,8 @@ export function campusMaskGeoJSON(): PolygonFeatureCollection {
         type: 'Feature',
         properties: { name: 'kampus-disi-maske' },
         geometry: {
-          type: 'Polygon',
-          coordinates: [outerWorldRing, ...holeRings],
-        },
-      },
-    ],
-  };
-}
-
-/**
- * 4 yerleşke bölgesinin sınırlarını sarı (#ffcf5c) çizgi ve yeşil zemin dolgusu için
- * MultiPolygon GeoJSON formatında döndürür.
- */
-export function campusSinirGeoJSON(): MultiPolygonFeatureCollection {
-  return {
-    type: 'FeatureCollection',
-    features: [
-      {
-        type: 'Feature',
-        properties: { name: 'kampus-sinirlari' },
-        geometry: {
           type: 'MultiPolygon',
-          coordinates: CAMPUS_ZONES.map((zone) => [ensureWinding(zone.coordinates, false)]),
+          coordinates: normalizedMultiPolygon,
         },
       },
     ],
@@ -262,12 +312,91 @@ export function campusSinirGeoJSON(): MultiPolygonFeatureCollection {
 }
 
 /**
- * 4 yerleşke bölgesinin merkez etiket noktaları.
+ * Yeşil kampüs zeminli 4 ana yerleşke bölgesinin sınırlarını sarı (#ffcf5c)
+ * çizgi ve yeşil zemin dolgusu için ayrı Polygon özellikleri olarak döndürür.
+ * Köprüaltı ayrı bir lacivert/siyah geçiş bölgesi olarak `campusKoprualtiGeoJSON` ile çizilir.
  */
-export function campusZoneLabelsGeoJSON(): PointFeatureCollection {
+export function campusSinirGeoJSON(activeZoneIds?: string[]): PolygonFeatureCollection {
+  const hasFilter = Boolean(activeZoneIds && activeZoneIds.length > 0);
   return {
     type: 'FeatureCollection',
-    features: CAMPUS_ZONES.map((zone) => {
+    features: CAMPUS_ZONES.filter(
+      (zone) => zone.id !== 'koprualti' && (!hasFilter || activeZoneIds!.includes(zone.id))
+    ).map((zone) => ({
+      type: 'Feature',
+      properties: {
+        id: zone.id,
+        name: zone.name,
+      },
+      geometry: {
+        type: 'Polygon',
+        coordinates: [ensureWinding(zone.coordinates, false)],
+      },
+    })),
+  };
+}
+
+/**
+ * Yerleşkeler arası geçiş olan Köprüaltı bölgesini yeşil zeminlerle çakışmayacak
+ * şekilde kırparak ayrı bir katman verisi (GeoJSON) olarak döndürür.
+ */
+export function campusKoprualtiGeoJSON(activeZoneIds?: string[]): PolygonFeatureCollection {
+  const hasFilter = Boolean(activeZoneIds && activeZoneIds.length > 0);
+  if (hasFilter && !activeZoneIds!.includes('koprualti')) {
+    return {
+      type: 'FeatureCollection',
+      features: [],
+    };
+  }
+
+  const koprualti = CAMPUS_ZONES.find((zone) => zone.id === 'koprualti');
+  if (!koprualti) {
+    return {
+      type: 'FeatureCollection',
+      features: [],
+    };
+  }
+
+  const kopruPoly: polygonClipping.Polygon = [
+    ensureWinding(koprualti.coordinates, false).map(([x, y]) => [x, y]),
+  ];
+  const greenPolys: polygonClipping.Polygon[] = CAMPUS_ZONES.filter(
+    (zone) => zone.id !== 'koprualti'
+  ).map((zone) => [ensureWinding(zone.coordinates, false).map(([x, y]) => [x, y])]);
+
+  const nonOverlapping = polygonClipping.difference(kopruPoly, ...greenPolys);
+
+  return {
+    type: 'FeatureCollection',
+    features: nonOverlapping
+      .map((poly, idx) => ({
+        type: 'Feature' as const,
+        properties: {
+          id: koprualti.id,
+          name: koprualti.name,
+          part: idx,
+        },
+        geometry: {
+          type: 'Polygon' as const,
+          coordinates: poly
+            .map((ring, ringIdx) => ensureWinding(ring as LngLat[], ringIdx > 0))
+            .filter((ring) => ring.length >= 4),
+        },
+      }))
+      .filter((feature) => feature.geometry.coordinates.length > 0),
+  };
+}
+
+/**
+ * Aktif yerleşke bölgelerinin merkez etiket noktaları.
+ */
+export function campusZoneLabelsGeoJSON(activeZoneIds?: string[]): PointFeatureCollection {
+  const hasFilter = Boolean(activeZoneIds && activeZoneIds.length > 0);
+  return {
+    type: 'FeatureCollection',
+    features: CAMPUS_ZONES.filter(
+      (zone) => !hasFilter || activeZoneIds!.includes(zone.id)
+    ).map((zone) => {
       let sumLng = 0;
       let sumLat = 0;
       for (const [lng, lat] of zone.coordinates) {
@@ -294,6 +423,35 @@ export function getZoneBounds(zoneId: string): [LngLat, LngLat] | null {
   const zone = CAMPUS_ZONES.find((z) => z.id === zoneId);
   if (!zone) return null;
   return computeRingBounds([zone.coordinates]);
+}
+
+export function getMultiZoneBounds(zoneIds: string[]): [LngLat, LngLat] {
+  if (!zoneIds || zoneIds.length === 0) return CAMPUS_BOUNDS;
+  const selectedZones = CAMPUS_ZONES.filter((z) => zoneIds.includes(z.id));
+  if (selectedZones.length === 0) return CAMPUS_BOUNDS;
+  return computeRingBounds(selectedZones.map((z) => z.coordinates));
+}
+
+function pointInRing(pt: LngLat, ring: LngLat[]): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const xi = ring[i][0];
+    const yi = ring[i][1];
+    const xj = ring[j][0];
+    const yj = ring[j][1];
+    const intersect =
+      yi > pt[1] !== yj > pt[1] &&
+      pt[0] < ((xj - xi) * (pt[1] - yi)) / (yj - yi) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+export function isPointInActiveZones(pt: LngLat, activeZoneIds: string[]): boolean {
+  if (!activeZoneIds || activeZoneIds.length === 0) return true;
+  return CAMPUS_ZONES.some(
+    (zone) => activeZoneIds.includes(zone.id) && pointInRing(pt, zone.coordinates)
+  );
 }
 
 export function campusBuildingsGeoJSON(

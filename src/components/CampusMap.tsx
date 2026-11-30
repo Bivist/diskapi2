@@ -13,18 +13,32 @@ import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 
 setWorkerUrl(maplibreWorkerUrl);
 
-import { Compass, Layers, AlertTriangle, RotateCcw, Eye, EyeOff } from 'lucide-react';
+import {
+  Compass,
+  Layers,
+  AlertTriangle,
+  RotateCcw,
+  Eye,
+  EyeOff,
+  PanelLeftOpen,
+} from 'lucide-react';
 import {
   CAMPUS_BOUNDS,
   CAMPUS_LOOK_AT,
   CAMPUS_ZONES,
   MAX_PAN_BOUNDS,
   campusBuildingsGeoJSON,
-  getZoneBounds,
+  campusKoprualtiGeoJSON,
+  campusMaskGeoJSON,
+  campusSinirGeoJSON,
+  campusZoneLabelsGeoJSON,
+  getMultiZoneBounds,
+  isPointInActiveZones,
   type CampusBuilding,
 } from '../map/campusData';
 import { buildCampusMapStyle, type TileProvider } from '../map/campusStyle';
 import type { LngLat, RouteResult, WalkwayFeatureCollection } from '../routing/dijkstra';
+import type { CampusGoat } from '../game/goatGame';
 
 interface CampusMapProps {
   buildings: CampusBuilding[];
@@ -36,6 +50,13 @@ interface CampusMapProps {
   mapTilerKey?: string;
   showBuildingLabels: boolean;
   onToggleBuildingLabels: () => void;
+  goats: CampusGoat[];
+  collectedGoatIds: string[];
+  showGoatsOnMap: boolean;
+  onSelectGoat: (goat: CampusGoat) => void;
+  focusZoneRequest?: { zoneId: string; token: number } | null;
+  sidebarOpen: boolean;
+  onOpenSidebar: () => void;
 }
 
 function buildActiveRouteGeoJSON(
@@ -77,20 +98,36 @@ export function CampusMap({
   mapTilerKey,
   showBuildingLabels,
   onToggleBuildingLabels,
+  goats,
+  collectedGoatIds,
+  showGoatsOnMap,
+  onSelectGoat,
+  focusZoneRequest,
+  sidebarOpen,
+  onOpenSidebar,
 }: CampusMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const markersRef = useRef<Marker[]>([]);
   const routeMarkersRef = useRef<Marker[]>([]);
+  const goatMarkersRef = useRef<Marker[]>([]);
 
   const buildingsRef = useRef<CampusBuilding[]>(buildings);
   const walkwaysRef = useRef<WalkwayFeatureCollection | null>(walkways);
   const activeRouteRef = useRef<RouteResult | null>(activeRoute);
   const userOriginRef = useRef<LngLat | null | undefined>(userOriginCoord);
   const onSelectRef = useRef(onSelectBuilding);
+  const onSelectGoatRef = useRef(onSelectGoat);
+  const selectedZoneIdsRef = useRef<string[]>([]);
+  const focusTriggerRef = useRef(0);
+  const prevBuildingIdRef = useRef<string | null>(selectedBuildingId);
+  const prevRouteRef = useRef<RouteResult | null>(activeRoute);
 
   const [is3D, setIs3D] = useState(true);
-  const [activeZoneId, setActiveZoneId] = useState<string>('all');
+  const [selectedZoneIds, setSelectedZoneIds] = useState<string[]>([]);
+  const [focusTick, setFocusTick] = useState(0);
+  const [goatsZoomVisible, setGoatsZoomVisible] = useState(false);
+  const [hardGoatsZoomVisible, setHardGoatsZoomVisible] = useState(false);
   const [provider, setProvider] = useState<TileProvider>(
     mapTilerKey && mapTilerKey.trim() ? 'maptiler' : 'openfreemap'
   );
@@ -102,6 +139,8 @@ export function CampusMap({
   activeRouteRef.current = activeRoute;
   userOriginRef.current = userOriginCoord;
   onSelectRef.current = onSelectBuilding;
+  onSelectGoatRef.current = onSelectGoat;
+  selectedZoneIdsRef.current = selectedZoneIds;
 
   const ensureRouteSourceAndLayers = (map: MapLibreMap) => {
     if (!map.getSource('active-route')) {
@@ -196,29 +235,35 @@ export function CampusMap({
       }
 
       if (!map.getLayer('campus-walkways-line')) {
-        map.addLayer({
-          id: 'campus-walkways-line',
-          type: 'line',
-          source: 'campus-walkways',
-          layout: {
-            'line-cap': 'round',
-            'line-join': 'round',
+        map.addLayer(
+          {
+            id: 'campus-walkways-line',
+            type: 'line',
+            source: 'campus-walkways',
+            layout: {
+              'line-cap': 'round',
+              'line-join': 'round',
+            },
+            paint: {
+              'line-color': '#8aa67a',
+              'line-width': 2.5,
+              'line-dasharray': [2, 2],
+              'line-opacity': 0.85,
+            },
           },
-          paint: {
-            'line-color': '#8aa67a',
-            'line-width': 2.5,
-            'line-dasharray': [2, 2],
-            'line-opacity': 0.85,
-          },
-        });
+          map.getLayer('maske-layer') ? 'maske-layer' : undefined
+        );
       }
 
       ensureRouteSourceAndLayers(map);
 
       if (!map.getSource('campus-buildings')) {
+        const visibleBuildings = buildingsRef.current.filter((b) =>
+          isPointInActiveZones(b.koordinat, selectedZoneIdsRef.current)
+        );
         map.addSource('campus-buildings', {
           type: 'geojson',
-          data: campusBuildingsGeoJSON(buildingsRef.current, null) as unknown as Parameters<
+          data: campusBuildingsGeoJSON(visibleBuildings, null) as unknown as Parameters<
             GeoJSONSource['setData']
           >[0],
         });
@@ -315,18 +360,42 @@ export function CampusMap({
     canvas.addEventListener('webglcontextlost', handleContextLost);
     canvas.addEventListener('webglcontextrestored', handleContextRestored);
 
+    const updateZoomVisibility = () => {
+      const z = map.getZoom();
+      setGoatsZoomVisible((prev) => {
+        const next = z >= 16.6;
+        return prev === next ? prev : next;
+      });
+      setHardGoatsZoomVisible((prev) => {
+        const next = z >= 17.6;
+        return prev === next ? prev : next;
+      });
+    };
+
+    map.on('zoom', updateZoomVisibility);
+    map.once('load', updateZoomVisibility);
+
+    const resizeObserver = new ResizeObserver(() => {
+      map.resize();
+    });
+    resizeObserver.observe(containerRef.current);
+
     if (prefersReducedMotion) {
       map.setPitch(0);
       setIs3D(false);
     }
 
     return () => {
+      resizeObserver.disconnect();
+      map.off('zoom', updateZoomVisibility);
       canvas.removeEventListener('webglcontextlost', handleContextLost);
       canvas.removeEventListener('webglcontextrestored', handleContextRestored);
       markersRef.current.forEach((m) => m.remove());
       markersRef.current = [];
       routeMarkersRef.current.forEach((m) => m.remove());
       routeMarkersRef.current = [];
+      goatMarkersRef.current.forEach((m) => m.remove());
+      goatMarkersRef.current = [];
       map.remove();
       mapRef.current = null;
     };
@@ -394,15 +463,105 @@ export function CampusMap({
     }
   }, [activeRoute, userOriginCoord]);
 
+  // Seçili bina veya yeni aktif rota tetiklendiğinde gizli bölgedeyse tüm yerleşkeyi aç
+  useEffect(() => {
+    if (selectedBuildingId && selectedBuildingId !== prevBuildingIdRef.current) {
+      const target = buildings.find((b) => b.id === selectedBuildingId);
+      if (target && !isPointInActiveZones(target.koordinat, selectedZoneIdsRef.current)) {
+        setSelectedZoneIds([]);
+      }
+    }
+    prevBuildingIdRef.current = selectedBuildingId;
+  }, [selectedBuildingId, buildings]);
+
+  useEffect(() => {
+    if (activeRoute && activeRoute !== prevRouteRef.current && selectedZoneIdsRef.current.length > 0) {
+      setSelectedZoneIds([]);
+    }
+    prevRouteRef.current = activeRoute;
+  }, [activeRoute]);
+
+  // Seçilen bölgelere göre maskeyi, sınırları, Köprüaltı katmanını güncelle ve animasyonla odakla
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    const applyZoneFilter = () => {
+      const maskSrc = map.getSource('maske') as GeoJSONSource | undefined;
+      if (maskSrc) {
+        maskSrc.setData(
+          campusMaskGeoJSON(selectedZoneIds) as unknown as Parameters<GeoJSONSource['setData']>[0]
+        );
+      }
+      const sinirSrc = map.getSource('sinir') as GeoJSONSource | undefined;
+      if (sinirSrc) {
+        sinirSrc.setData(
+          campusSinirGeoJSON(selectedZoneIds) as unknown as Parameters<GeoJSONSource['setData']>[0]
+        );
+      }
+      const kopruSrc = map.getSource('koprualti') as GeoJSONSource | undefined;
+      if (kopruSrc) {
+        kopruSrc.setData(
+          campusKoprualtiGeoJSON(selectedZoneIds) as unknown as Parameters<
+            GeoJSONSource['setData']
+          >[0]
+        );
+      }
+      const labelSrc = map.getSource('zone-labels') as GeoJSONSource | undefined;
+      if (labelSrc) {
+        labelSrc.setData(
+          campusZoneLabelsGeoJSON(selectedZoneIds) as unknown as Parameters<
+            GeoJSONSource['setData']
+          >[0]
+        );
+      }
+      if (map.getLayer('maske-layer')) {
+        map.setPaintProperty(
+          'maske-layer',
+          'fill-opacity',
+          selectedZoneIds.length > 0 ? 0.97 : 0.92
+        );
+      }
+    };
+
+    if (map.isStyleLoaded()) {
+      applyZoneFilter();
+    } else {
+      map.once('style.load', applyZoneFilter);
+    }
+
+    if (focusTick === 0) return;
+
+    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const targetBounds = getMultiZoneBounds(selectedZoneIds);
+    const isAll = selectedZoneIds.length === 0;
+
+    map.fitBounds(targetBounds, {
+      padding: isAll
+        ? { top: 68, bottom: 56, left: 40, right: 40 }
+        : { top: 76, bottom: 60, left: 48, right: 48 },
+      pitch: is3D ? (isAll ? CAMPUS_LOOK_AT.pitch : 50) : 0,
+      bearing: isAll ? CAMPUS_LOOK_AT.bearing : 12,
+      maxZoom: isAll ? 16.2 : 16.5,
+      duration: prefersReducedMotion ? 0 : 950,
+      essential: true,
+      easing: (t) => 1 - Math.pow(1 - t, 3),
+    });
+  }, [selectedZoneIds, focusTick, is3D]);
+
   // Bina verisi, seçili bina vurgusu ve bina adı etiket görünürlüğünü güncelle
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
 
+    const visibleBuildings = buildings.filter((b) =>
+      isPointInActiveZones(b.koordinat, selectedZoneIds)
+    );
+
     const source = map.getSource('campus-buildings') as GeoJSONSource | undefined;
     if (source) {
       source.setData(
-        campusBuildingsGeoJSON(buildings, selectedBuildingId) as unknown as Parameters<
+        campusBuildingsGeoJSON(visibleBuildings, selectedBuildingId) as unknown as Parameters<
           GeoJSONSource['setData']
         >[0]
       );
@@ -414,8 +573,10 @@ export function CampusMap({
       return;
     }
 
-    markersRef.current = buildings.map((building) => {
+    markersRef.current = visibleBuildings.map((building) => {
       const isSelected = building.id === selectedBuildingId;
+      const root = document.createElement('div');
+
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.setAttribute('aria-label', `${building.ad} (${building.tur}) detaylarını aç`);
@@ -436,11 +597,13 @@ export function CampusMap({
         onSelectRef.current(building);
       });
 
-      return new Marker({ element: btn, anchor: 'bottom' })
+      root.appendChild(btn);
+
+      return new Marker({ element: root, anchor: 'bottom' })
         .setLngLat(building.koordinat)
         .addTo(map);
     });
-  }, [buildings, selectedBuildingId, showBuildingLabels]);
+  }, [buildings, selectedBuildingId, showBuildingLabels, selectedZoneIds]);
 
   // Seçilen binaya kamerayı odakla
   useEffect(() => {
@@ -458,6 +621,107 @@ export function CampusMap({
     });
   }, [selectedBuildingId, buildings, is3D]);
 
+  // Keşfedilebilir kampüs keçisi işaretçilerini güncelle
+  // Not: MapLibre Marker kök elemanında CSS position/transform olmamalıdır; aksi halde sol üstte sabit kalır.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    goatMarkersRef.current.forEach((m) => m.remove());
+    if (!showGoatsOnMap) {
+      goatMarkersRef.current = [];
+      return;
+    }
+
+    const collectedSet = new Set(collectedGoatIds);
+    const visibleGoats = goats.filter(
+      (goat) =>
+        selectedZoneIds.length === 0 ||
+        selectedZoneIds.includes(goat.zoneId) ||
+        isPointInActiveZones(goat.koordinat, selectedZoneIds)
+    );
+
+    goatMarkersRef.current = visibleGoats.map((goat) => {
+      const isCollected = collectedSet.has(goat.id);
+      const isUltraHard = Boolean(goat.cokZor || (goat.minZoom ?? 0) >= 17.5);
+      const zoomVisible = isUltraHard ? hardGoatsZoomVisible : goatsZoomVisible;
+
+      // MapLibre'nin konumlandıracağı temiz kök düğüm
+      const root = document.createElement('div');
+
+      // Dokunma alanı korunurken görsel rozet küçük ve çevreye kamufle tutulur
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.setAttribute(
+        'aria-label',
+        isCollected
+          ? `${goat.ad} (Toplandı) keçi kartını aç`
+          : `${goat.zoneName} bölgesindeki gizli keçiyi incele`
+      );
+
+      if (!isCollected && !zoomVisible) {
+        btn.className =
+          'pointer-events-none flex h-8 w-8 items-center justify-center opacity-0 transition-opacity duration-200';
+      } else if (isCollected) {
+        btn.className =
+          'relative flex h-10 w-10 cursor-pointer items-center justify-center bg-transparent transition-transform hover:scale-110 focus-visible:outline-2 focus-visible:outline-[#ffcf5c]';
+      } else if (isUltraHard) {
+        btn.className =
+          'group relative flex h-8 w-8 cursor-pointer items-center justify-center bg-transparent transition-all duration-200 hover:scale-125 focus-visible:outline-2 focus-visible:outline-[#ffcf5c]';
+      } else {
+        btn.className =
+          'group relative flex h-9 w-9 cursor-pointer items-center justify-center bg-transparent transition-all duration-200 hover:scale-125 focus-visible:outline-2 focus-visible:outline-[#ffcf5c]';
+      }
+
+      const visual = document.createElement('span');
+      if (isCollected) {
+        visual.className =
+          'relative flex h-7 w-7 items-center justify-center rounded-full border-2 border-emerald-400/90 bg-[#0E2148] shadow-md';
+      } else if (isUltraHard) {
+        visual.className =
+          'relative flex h-3 w-3 items-center justify-center rounded-full border border-[#8aa67a]/25 bg-[#526e4b]/35 opacity-25 grayscale contrast-75 brightness-75 transition-all group-hover:opacity-90 group-hover:grayscale-0 group-hover:brightness-100 group-hover:border-[#ffcf5c]/75';
+      } else {
+        visual.className =
+          'relative flex h-4 w-4 items-center justify-center rounded-full border border-[#8aa67a]/45 bg-[#526e4b]/45 opacity-40 grayscale contrast-75 brightness-75 transition-all group-hover:opacity-95 group-hover:grayscale-0 group-hover:brightness-100 group-hover:border-[#ffcf5c]/80';
+      }
+
+      const img = document.createElement('img');
+      img.src = goat.image;
+      img.alt = '';
+      img.referrerPolicy = 'no-referrer';
+      img.className = 'h-full w-full rounded-full object-cover';
+      visual.appendChild(img);
+
+      if (isCollected) {
+        const badge = document.createElement('span');
+        badge.className =
+          'absolute -bottom-1 -right-1 flex h-3.5 w-3.5 items-center justify-center rounded-full border border-[#0E2148] bg-emerald-400 text-[9px] font-black text-[#0E2148]';
+        badge.textContent = '✓';
+        visual.appendChild(badge);
+      }
+
+      btn.appendChild(visual);
+      btn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        onSelectGoatRef.current(goat);
+      });
+
+      root.appendChild(btn);
+
+      return new Marker({ element: root, anchor: 'center' })
+        .setLngLat(goat.koordinat)
+        .addTo(map);
+    });
+  }, [goats, collectedGoatIds, showGoatsOnMap, goatsZoomVisible, hardGoatsZoomVisible, selectedZoneIds]);
+
+  // Dışarıdan bölge odaklama isteği geldiğinde yalnızca o bölgeyi aç ve animasyonla kaydır
+  useEffect(() => {
+    if (!focusZoneRequest) return;
+    focusTriggerRef.current += 1;
+    setSelectedZoneIds(focusZoneRequest.zoneId === 'all' ? [] : [focusZoneRequest.zoneId]);
+    setFocusTick(focusTriggerRef.current);
+  }, [focusZoneRequest]);
+
   const handleToggle3D = () => {
     const map = mapRef.current;
     if (!map) return;
@@ -466,30 +730,24 @@ export function CampusMap({
     map.easeTo({ pitch: next ? 48 : 0, duration: 350 });
   };
 
-  const handleFocusZone = (zoneId: string) => {
-    const map = mapRef.current;
-    if (!map) return;
-    setActiveZoneId(zoneId);
-    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const handleSelectAllZones = () => {
+    focusTriggerRef.current += 1;
+    setSelectedZoneIds([]);
+    setFocusTick(focusTriggerRef.current);
+  };
 
-    if (zoneId === 'all') {
-      map.fitBounds(CAMPUS_BOUNDS, {
-        padding: { top: 68, bottom: 56, left: 40, right: 40 },
-        pitch: is3D ? CAMPUS_LOOK_AT.pitch : 0,
-        bearing: CAMPUS_LOOK_AT.bearing,
-        duration: prefersReducedMotion ? 0 : 700,
-      });
-      return;
-    }
-
-    const zoneBounds = getZoneBounds(zoneId);
-    if (!zoneBounds) return;
-    map.fitBounds(zoneBounds, {
-      padding: { top: 72, bottom: 64, left: 48, right: 48 },
-      pitch: is3D ? 50 : 0,
-      maxZoom: 17.2,
-      duration: prefersReducedMotion ? 0 : 700,
+  const handleToggleZone = (zoneId: string) => {
+    focusTriggerRef.current += 1;
+    setSelectedZoneIds((prev) => {
+      if (prev.length === 0) return [zoneId];
+      if (prev.includes(zoneId)) {
+        // Tüm harita yalnızca "Tüm Yerleşke" butonuna basınca açılır
+        if (prev.length === 1) return prev;
+        return prev.filter((id) => id !== zoneId);
+      }
+      return [...prev, zoneId];
     });
+    setFocusTick(focusTriggerRef.current);
   };
 
   return (
@@ -498,20 +756,33 @@ export function CampusMap({
         ref={containerRef}
         className="h-full w-full"
         role="region"
-        aria-label="Ankara Üniversitesi Dışkapı, TYS, GSF ve Veteriner yerleşkeleri 3 boyutlu haritası"
+        aria-label="Ankara Üniversitesi Dışkapı, TYS, GSF, Veteriner ve Köprüaltı yerleşkeleri 3 boyutlu haritası"
       />
 
-      {/* Hızlı Bölge Odaklanma Çubuğu (4 Yerleşke + Tümü) */}
+      {/* Sol Menü Açma Butonu + Çoklu Yerleşke Odaklama Çubuğu */}
       <div
         role="group"
-        aria-label="Yerleşke bölgelerine hızlı odaklan"
+        aria-label="Menü ve yerleşke bölgeleri seçimi"
         className="pointer-events-auto absolute left-3 right-16 top-3 z-10 flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar"
       >
+        {!sidebarOpen && (
+          <button
+            type="button"
+            onClick={onOpenSidebar}
+            aria-label="Sol menüyü aç"
+            className="hidden min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#ffcf5c]/60 bg-[#0E2148]/95 px-3 py-1.5 text-xs font-bold text-[#ffcf5c] shadow-md transition-colors hover:bg-[#132a4f] lg:inline-flex"
+          >
+            <PanelLeftOpen className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Menü</span>
+          </button>
+        )}
+
         <button
           type="button"
-          onClick={() => handleFocusZone('all')}
+          onClick={handleSelectAllZones}
+          aria-pressed={selectedZoneIds.length === 0}
           className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-xl border px-3 py-1.5 text-xs font-bold shadow-md transition-colors ${
-            activeZoneId === 'all'
+            selectedZoneIds.length === 0
               ? 'border-[#0E2148] bg-[#ffcf5c] text-[#0E2148]'
               : 'border-white/15 bg-[#0E2148]/90 text-[#faf6ec] hover:bg-[#132a4f]'
           }`}
@@ -519,12 +790,13 @@ export function CampusMap({
           Tüm Yerleşke
         </button>
         {CAMPUS_ZONES.map((zone) => {
-          const active = activeZoneId === zone.id;
+          const active = selectedZoneIds.includes(zone.id);
           return (
             <button
               key={zone.id}
               type="button"
-              onClick={() => handleFocusZone(zone.id)}
+              onClick={() => handleToggleZone(zone.id)}
+              aria-pressed={active}
               className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-xl border px-3 py-1.5 text-xs font-semibold shadow-md transition-colors ${
                 active
                   ? 'border-[#0E2148] bg-[#ffcf5c] text-[#0E2148]'
@@ -579,7 +851,7 @@ export function CampusMap({
 
         <button
           type="button"
-          onClick={() => handleFocusZone('all')}
+          onClick={handleSelectAllZones}
           aria-label="Tüm kampüs bölgelerine odaklan"
           className="flex min-h-[44px] items-center gap-2 whitespace-nowrap rounded-xl border border-white/15 bg-[#0E2148]/95 px-3.5 py-2 text-xs font-semibold text-[#faf6ec] shadow-lg transition-colors hover:bg-[#132a4f]"
         >

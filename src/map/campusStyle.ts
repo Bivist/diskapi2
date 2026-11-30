@@ -1,5 +1,6 @@
 import type { GeoJSONSourceSpecification, StyleSpecification } from 'maplibre-gl';
 import {
+  campusKoprualtiGeoJSON,
   campusMaskGeoJSON,
   campusSinirGeoJSON,
   campusZoneLabelsGeoJSON,
@@ -11,9 +12,10 @@ export type TileProvider = 'maptiler' | 'openfreemap';
  * MapLibre stil doğrulayıcısı ile uyumlu stil üretici.
  * Görsel kimlik:
  * - Yeşil kampüs zemini (#bdd8a7 / #d7e6c9)
+ * - Köprüaltı geçiş bölgesi (hafif saydam siyahımsı dolgu)
  * - Krem 3B binalar (#efe7d6 / #faf4e6)
- * - 4 yerleşke bölgesinin dışını kapatan #0E2148 çok-delikli lacivert maske (`maske`)
- * - 4 bölgeyi çevreleyen #ffcf5c sarı sınır çizgisi (`sinir`)
+ * - 5 yerleşke bölgesinin dışını kapatan #0E2148 lacivert maske (`maske`)
+ * - Bölgeleri çevreleyen #ffcf5c sarı sınır çizgisi (`sinir` ve `koprualti`)
  */
 export function buildCampusMapStyle(
   provider: TileProvider,
@@ -48,10 +50,23 @@ export function buildCampusMapStyle(
       maske: {
         type: 'geojson',
         data: campusMaskGeoJSON() as unknown as GeoJSONSourceSpecification['data'],
+        tolerance: 0,
+        buffer: 128,
+        maxzoom: 18,
       },
       sinir: {
         type: 'geojson',
         data: campusSinirGeoJSON() as unknown as GeoJSONSourceSpecification['data'],
+        tolerance: 0,
+        buffer: 128,
+        maxzoom: 18,
+      },
+      koprualti: {
+        type: 'geojson',
+        data: campusKoprualtiGeoJSON() as unknown as GeoJSONSourceSpecification['data'],
+        tolerance: 0,
+        buffer: 128,
+        maxzoom: 18,
       },
       'zone-labels': {
         type: 'geojson',
@@ -108,6 +123,16 @@ export function buildCampusMapStyle(
         paint: {
           'fill-color': '#bdd8a7',
           'fill-opacity': 0.6,
+        },
+      },
+      {
+        id: 'koprualti-fill',
+        type: 'fill',
+        source: 'koprualti',
+        paint: {
+          'fill-color': '#081022',
+          'fill-opacity': 0.5,
+          'fill-opacity-transition': { duration: 400 },
         },
       },
       {
@@ -191,7 +216,7 @@ export function buildCampusMapStyle(
           'text-halo-width': 1.5,
         },
       },
-      // Kampüs dışını kapatan #0E2148 çok-delikli lacivert maske
+      // Kampüs dışını (ve seçili olmayan bölgeleri) kapatan #0E2148 lacivert maske
       {
         id: 'maske-layer',
         type: 'fill',
@@ -199,9 +224,10 @@ export function buildCampusMapStyle(
         paint: {
           'fill-color': '#0E2148',
           'fill-opacity': 0.92,
+          'fill-opacity-transition': { duration: 450 },
         },
       },
-      // 4 yerleşke bölgesinin sarı (#ffcf5c) dış sınır çizgisi
+      // 4 ana yerleşke bölgesinin sarı (#ffcf5c) dış sınır çizgisi
       {
         id: 'sinir-line',
         type: 'line',
@@ -214,6 +240,22 @@ export function buildCampusMapStyle(
           'line-color': '#ffcf5c',
           'line-width': 3,
           'line-opacity': 0.95,
+        },
+      },
+      // Köprüaltı ayrı katmanının lacivert/siyah uyumlu kesikli sınır çizgisi
+      {
+        id: 'koprualti-line',
+        type: 'line',
+        source: 'koprualti',
+        layout: {
+          'line-cap': 'round',
+          'line-join': 'round',
+        },
+        paint: {
+          'line-color': '#93b4e8',
+          'line-width': 2.2,
+          'line-dasharray': [3, 2],
+          'line-opacity': 0.85,
         },
       },
       // Yerleşke bölge isim etiketleri

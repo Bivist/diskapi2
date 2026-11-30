@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Building2, Check, Route, Share2, X } from 'lucide-react';
+import { Building2, Check, Route, Share2, Sparkles, X } from 'lucide-react';
 import {
   type BuildingCategory,
   type BuildingsDataset,
@@ -16,6 +16,14 @@ import { SearchSidebar, type SidebarTab } from './components/SearchSidebar';
 import { BuildingDrawer } from './components/BuildingDrawer';
 import { KvkkModal } from './components/KvkkModal';
 import { GPS_ORIGIN_ID } from './components/RoutePlannerPanel';
+import { GoatEncounterModal } from './components/GoatEncounterModal';
+import {
+  CAMPUS_GOATS,
+  loadCollectedGoatIds,
+  playGoatSound,
+  saveCollectedGoatIds,
+  type CampusGoat,
+} from './game/goatGame';
 import {
   buildRouteShareUrl,
   copyTextToClipboard,
@@ -41,6 +49,7 @@ export function App() {
   });
 
   const [desktopTab, setDesktopTab] = useState<SidebarTab>('buildings');
+  const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
   const [mobileSheet, setMobileSheet] = useState<SidebarTab | null>(null);
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -58,6 +67,17 @@ export function App() {
   const [showBuildingLabels, setShowBuildingLabels] = useState(true);
   const [mobileShareCopied, setMobileShareCopied] = useState(false);
   const urlHydratedRef = useRef(false);
+
+  // Ankara Keçisi keşif oyunu durumu
+  const [collectedGoatIds, setCollectedGoatIds] = useState<string[]>(() => loadCollectedGoatIds());
+  const [showGoatsOnMap, setShowGoatsOnMap] = useState(true);
+  const [soundMuted, setSoundMuted] = useState(false);
+  const [selectedGoat, setSelectedGoat] = useState<CampusGoat | null>(null);
+  const [justCollectedGoat, setJustCollectedGoat] = useState(false);
+  const [focusZoneRequest, setFocusZoneRequest] = useState<{
+    zoneId: string;
+    token: number;
+  } | null>(null);
 
   // Bina verisini, yürüyüş yolu ağını ve herkese açık yapılandırmayı yükle
   useEffect(() => {
@@ -259,6 +279,40 @@ export function App() {
     }
   }, [shareUrl]);
 
+  const handleSelectGoat = useCallback((goat: CampusGoat) => {
+    setSelectedBuilding(null);
+    setJustCollectedGoat(false);
+    setSelectedGoat(goat);
+  }, []);
+
+  const handleCollectGoat = useCallback(
+    (goat: CampusGoat) => {
+      setCollectedGoatIds((prev) => {
+        if (prev.includes(goat.id)) return prev;
+        const next = [...prev, goat.id];
+        saveCollectedGoatIds(next);
+        playGoatSound(next.length === CAMPUS_GOATS.length ? 'victory' : 'catch', soundMuted);
+        return next;
+      });
+      setJustCollectedGoat(true);
+    },
+    [soundMuted]
+  );
+
+  const handleFocusGoatOnMap = useCallback((goat: CampusGoat) => {
+    setShowGoatsOnMap(true);
+    setSelectedGoat(null);
+    setSelectedBuilding(null);
+    setFocusZoneRequest({ zoneId: goat.zoneId, token: Date.now() });
+  }, []);
+
+  const handleResetGoatGame = useCallback(() => {
+    setCollectedGoatIds([]);
+    saveCollectedGoatIds([]);
+    setJustCollectedGoat(false);
+    setSelectedGoat(null);
+  }, []);
+
   return (
     <div className="flex h-dvh w-full flex-col overflow-hidden bg-[#0c1e3a]">
       {/* Üst Gezinti Çubuğu */}
@@ -300,6 +354,8 @@ export function App() {
           onSelectBuilding={(b) => setSelectedBuilding(b)}
           isLoading={buildingsLoading}
           loadError={buildingsError}
+          desktopOpen={desktopSidebarOpen}
+          onToggleDesktop={() => setDesktopSidebarOpen((prev) => !prev)}
           mobileSheet={mobileSheet}
           onMobileClose={() => setMobileSheet(null)}
           routeFromId={routeFromId}
@@ -314,19 +370,37 @@ export function App() {
           gpsCoord={gpsCoord}
           activeRoute={activeRoute}
           shareUrl={shareUrl}
+          collectedGoatIds={collectedGoatIds}
+          showGoatsOnMap={showGoatsOnMap}
+          onToggleShowGoats={() => setShowGoatsOnMap((prev) => !prev)}
+          soundMuted={soundMuted}
+          onToggleSound={() => setSoundMuted((prev) => !prev)}
+          onFocusGoatOnMap={handleFocusGoatOnMap}
+          onSelectGoat={handleSelectGoat}
+          onResetGoatGame={handleResetGoatGame}
         />
 
         <main className="relative min-w-0 flex-1">
           <CampusMap
             buildings={filteredBuildings}
             selectedBuildingId={selectedBuilding?.id ?? null}
-            onSelectBuilding={(b) => setSelectedBuilding(b)}
+            onSelectBuilding={(b) => {
+              setSelectedGoat(null);
+              setSelectedBuilding(b);
+            }}
             walkways={walkways}
             activeRoute={activeRoute}
             userOriginCoord={userOriginForMap}
             mapTilerKey={publicConfig.mapTilerKey}
             showBuildingLabels={showBuildingLabels}
             onToggleBuildingLabels={() => setShowBuildingLabels((prev) => !prev)}
+            goats={CAMPUS_GOATS}
+            collectedGoatIds={collectedGoatIds}
+            showGoatsOnMap={showGoatsOnMap}
+            onSelectGoat={handleSelectGoat}
+            focusZoneRequest={focusZoneRequest}
+            sidebarOpen={desktopSidebarOpen}
+            onOpenSidebar={() => setDesktopSidebarOpen(true)}
           />
 
           {/* Mobil: Aktif rota özeti kartı (haritayı kapatmadan alt çubuğun üstünde durur) */}
@@ -384,15 +458,16 @@ export function App() {
       {/* Mobil Alt Başparmak Gezinme Çubuğu (Kompakt, < %10 ekran yüksekliği) */}
       <nav
         aria-label="Mobil hızlı işlemler"
-        className="z-20 grid h-14 shrink-0 grid-cols-2 border-t border-white/15 bg-[#0c1e3a] lg:hidden"
+        className="z-20 grid h-14 shrink-0 grid-cols-3 border-t border-white/15 bg-[#0c1e3a] lg:hidden"
       >
         <button
           type="button"
           onClick={() => {
             setSelectedBuilding(null);
+            setSelectedGoat(null);
             setMobileSheet(mobileSheet === 'buildings' ? null : 'buildings');
           }}
-          className={`flex min-h-[44px] items-center justify-center gap-2 text-xs font-bold transition-colors ${
+          className={`flex min-h-[44px] items-center justify-center gap-1.5 text-xs font-bold transition-colors ${
             mobileSheet === 'buildings'
               ? 'bg-[#132a4f] text-[#f5c518]'
               : 'text-[#faf6ec] hover:bg-[#132a4f]/70'
@@ -406,9 +481,10 @@ export function App() {
           type="button"
           onClick={() => {
             setSelectedBuilding(null);
+            setSelectedGoat(null);
             setMobileSheet(mobileSheet === 'route' ? null : 'route');
           }}
-          className={`flex min-h-[44px] items-center justify-center gap-2 border-l border-white/10 text-xs font-bold transition-colors ${
+          className={`flex min-h-[44px] items-center justify-center gap-1.5 border-l border-white/10 text-xs font-bold transition-colors ${
             mobileSheet === 'route'
               ? 'bg-[#132a4f] text-[#f5c518]'
               : 'text-[#faf6ec] hover:bg-[#132a4f]/70'
@@ -417,7 +493,49 @@ export function App() {
           <Route className="h-4 w-4 text-[#f5c518]" aria-hidden="true" />
           <span>Yol Tarifi</span>
         </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setSelectedBuilding(null);
+            setSelectedGoat(null);
+            setMobileSheet(mobileSheet === 'goats' ? null : 'goats');
+          }}
+          className={`flex min-h-[44px] items-center justify-center gap-1.5 border-l border-white/10 text-xs font-bold transition-colors ${
+            mobileSheet === 'goats'
+              ? 'bg-[#132a4f] text-[#f5c518]'
+              : 'text-[#faf6ec] hover:bg-[#132a4f]/70'
+          }`}
+        >
+          <Sparkles className="h-4 w-4 text-[#f5c518]" aria-hidden="true" />
+          <span className="font-mono-num">
+            Keçiler {collectedGoatIds.length}/{CAMPUS_GOATS.length}
+          </span>
+        </button>
       </nav>
+
+      {selectedGoat && (
+        <GoatEncounterModal
+          goat={selectedGoat}
+          isCollected={collectedGoatIds.includes(selectedGoat.id)}
+          justCollected={justCollectedGoat}
+          totalCollected={collectedGoatIds.length}
+          totalGoats={CAMPUS_GOATS.length}
+          onCollect={handleCollectGoat}
+          onClose={() => {
+            setSelectedGoat(null);
+            setJustCollectedGoat(false);
+          }}
+          onOpenCollection={() => {
+            setSelectedGoat(null);
+            setJustCollectedGoat(false);
+            setDesktopTab('goats');
+            if (window.innerWidth < 1024) {
+              setMobileSheet('goats');
+            }
+          }}
+        />
+      )}
 
       {kvkkOpen && (
         <KvkkModal
